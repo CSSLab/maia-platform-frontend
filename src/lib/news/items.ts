@@ -7,6 +7,13 @@ import { NewsItem } from 'src/types'
 // `href` is optional: a page of the site ("/blog/practice-mode") or a full URL.
 export const NEWS_ITEMS: NewsItem[] = [
   {
+    date: '2026-11-28',
+    title: 'World Championship Game 4, through Maia’s eyes',
+    description:
+      'Both players’ winning chances move by move, who predicted each move, Maia or Stockfish, and the five moments that shaped the draw.',
+    href: '/blog/wch-game-4',
+  },
+  {
     date: '2026-11-26',
     title:
       'Maia Challenges: play key positions from the World Championship against Maia',
