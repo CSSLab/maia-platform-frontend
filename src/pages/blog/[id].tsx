@@ -23,6 +23,11 @@ const BlogPost = ({ post }: BlogPostProps) => {
     return <div>Loading...</div>
   }
 
+  // A post can name its own link preview by a path on the site.
+  const ogImage = post.image?.startsWith('/')
+    ? `https://www.maiachess.com${post.image}`
+    : OG_IMAGE_URL
+
   return (
     <>
       <Head>
@@ -37,17 +42,31 @@ const BlogPost = ({ post }: BlogPostProps) => {
           property="og:url"
           content={`https://www.maiachess.com/blog/${post.id}`}
         />
-        <meta property="og:image" content={OG_IMAGE_URL} />
-        <meta property="og:image:url" content={OG_IMAGE_URL} />
-        <meta property="og:image:secure_url" content={OG_IMAGE_URL} />
+        <meta key="og:image" property="og:image" content={ogImage} />
+        <meta key="og:image:url" property="og:image:url" content={ogImage} />
+        <meta
+          key="og:image:secure_url"
+          property="og:image:secure_url"
+          content={ogImage}
+        />
+        <meta key="og:image:alt" property="og:image:alt" content={post.title} />
         <meta property="og:site_name" content="Maia Chess" />
 
         {/* Twitter Card */}
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={post.title} />
         <meta name="twitter:description" content={post.excerpt} />
-        <meta name="twitter:image" content={OG_IMAGE_URL} />
-        <meta name="twitter:image:src" content={OG_IMAGE_URL} />
+        <meta key="twitter:image" name="twitter:image" content={ogImage} />
+        <meta
+          key="twitter:image:src"
+          name="twitter:image:src"
+          content={ogImage}
+        />
+        <meta
+          key="twitter:image:alt"
+          name="twitter:image:alt"
+          content={post.title}
+        />
 
         {/* Article specific */}
         <meta property="article:published_time" content={post.date} />
