@@ -711,15 +711,17 @@ function OraclePageGame() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demo, panelCands, panelFen, engines.version, feedOn, ply])
 
+  const startsNote =
+    !demo && live.status === 'waiting' && live.startsAt
+      ? `starts ${new Date(live.startsAt).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        })}`
+      : null
   const title = demo
     ? 'Game 1 of 14, Geneva'
     : `${live.roundName ?? 'World Championship'}${
-        live.status === 'waiting' && live.startsAt
-          ? `, starts ${new Date(live.startsAt).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}`
-          : ''
+        startsNote ? `, ${startsNote}` : ''
       }`
 
   // The match's games, to switch between (the one shown when none is asked
@@ -789,7 +791,11 @@ function OraclePageGame() {
         <div className="w-[70px] shrink-0 text-center text-[10px] leading-3">
           <p className="font-semibold text-white/80">World Championship</p>
           <p className="mt-0.5 text-white/45">
-            {demo ? '2026, Game 1' : (live.roundName ?? '2026')}
+            {demo
+              ? '2026, Game 1'
+              : gamePicker
+                ? '2026'
+                : (live.roundName ?? '2026')}
           </p>
         </div>
         <PlayerHalf
@@ -908,6 +914,7 @@ function OraclePageGame() {
                 title={title}
                 score={demo ? '0–0' : null}
                 picker={gamePicker}
+                note={startsNote}
                 clockWhite={clockWhiteNow}
                 clockBlack={clockBlackNow}
                 onMove={toMove}
@@ -1118,9 +1125,20 @@ const Players: React.FC<{
   clockBlack: number
   onMove: Side | null
   thinking: number
-  /** The match's games, to switch between. */
+  /** The match's games, to switch between (in place of the title). */
   picker?: React.ReactNode
-}> = ({ title, score, clockWhite, clockBlack, onMove, thinking, picker }) => {
+  /** Beside the games: when the next one starts. */
+  note?: string | null
+}> = ({
+  title,
+  score,
+  clockWhite,
+  clockBlack,
+  onMove,
+  thinking,
+  picker,
+  note,
+}) => {
   const { white, black } = useWch()
   return (
     <div className="overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md">
@@ -1129,7 +1147,16 @@ const Players: React.FC<{
           <p className="text-sm font-semibold text-white">
             World Championship 2026
           </p>
-          <p className="text-xs text-white/50">{title}</p>
+          {picker ? (
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+              {picker}
+              {note ? (
+                <span className="text-xs text-white/50">{note}</span>
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-xs text-white/50">{title}</p>
+          )}
         </div>
         {score ? (
           <p className="text-right text-xs text-white/50">
@@ -1137,9 +1164,6 @@ const Players: React.FC<{
           </p>
         ) : null}
       </div>
-      {picker ? (
-        <div className="border-b border-glass-border px-3 py-1.5">{picker}</div>
-      ) : null}
       <PlayerRow
         id={black}
         side="black"
