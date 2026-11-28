@@ -71,7 +71,8 @@ export const getStaticProps: GetStaticProps<Props> = async ({ params }) => {
     return { notFound: true, revalidate: 60 }
   const recap = await loadRecap()
   const items: Item[] = []
-  for (const c of WCH_CHALLENGES) {
+  // Newest game first.
+  for (const c of [...WCH_CHALLENGES].sort((a, b) => b.round - a.round)) {
     const g = recap.games.find((x) => x.n === c.round)
     const pos = g ? challengePosition(c, g.pgn) : null
     if (!pos) continue

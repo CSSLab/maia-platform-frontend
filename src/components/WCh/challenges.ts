@@ -46,6 +46,15 @@ export const WCH_CHALLENGES: Challenge[] = [
     setup:
       "Sindarov has just surprised Gukesh with the active 29. f4. You're a pawn up after 30.Rf3, but you could be in danger with imprecise play. Try to play this one out.",
   },
+  {
+    round: 4,
+    plies: 37,
+    you: 'sindarov',
+    pass: 'draw',
+    title: 'Gukesh is pressing. Can you hold the draw?',
+    setup:
+      'After 19. Bf3, Gukesh has his best winning chances since the opening, although Stockfish calls it equal. Can you hold it against a Maia level of your choice?',
+  },
 ]
 
 export interface ChallengePosition {
