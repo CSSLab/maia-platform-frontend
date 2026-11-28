@@ -19,6 +19,14 @@ import {
 
 export type LiveStatus = 'loading' | 'waiting' | 'live' | 'finished' | 'error'
 
+/** One game of the match, as a round of the Lichess broadcast. */
+export interface WchRound {
+  id: string
+  name: string
+  finished: boolean
+  ongoing: boolean
+}
+
 export interface LiveState {
   status: LiveStatus
   game: LiveGame | null
@@ -31,6 +39,10 @@ export interface LiveState {
    */
   lastMoveAt: number | null
   error: string | null
+  /** Every game of the match so far, in order (from the broadcast). */
+  rounds: WchRound[]
+  /** The round shown when none is asked for (the one on now, or the last). */
+  defaultRound: string | null
 }
 
 /** After the stream ends or fails mid-game, how long before reconnecting. */
@@ -69,6 +81,8 @@ export const useWchLive = (opts: {
     startsAt: null,
     lastMoveAt: null,
     error: null,
+    rounds: [],
+    defaultRound: null,
   })
   const movesSeen = useRef(-1)
   const lastGame = useRef<LiveGame | null>(null)
@@ -181,29 +195,41 @@ export const useWchLive = (opts: {
     }
 
     const start = async () => {
-      let roundId = round ?? null
-      let roundName: string | null = null
-      let startsAt: number | null = null
-      if (!roundId) {
+      // The broadcast's rounds, for the list of games (and, unless one is
+      // asked for, to pick the game to show).
+      let rounds: (BroadcastRound & { finished?: boolean })[] = []
+      try {
         const tour = await getLichessBroadcastById(WCH_TOUR_ID)
         // Lichess also sends `finished` (not in the site's type).
-        const rounds = (tour?.rounds ?? []) as (BroadcastRound & {
-          finished?: boolean
-        })[]
-        // The game on now; else the next one if it starts within 3 hours;
-        // else the last one played (to review); else the first to come.
-        const now = Date.now()
-        const upcoming = rounds.filter((r) => !r.finished && !r.ongoing)
-        const pick =
-          rounds.find((r) => r.ongoing) ??
-          upcoming.find((r) => (r.startsAt ?? 0) - now < SOON_MS) ??
-          [...rounds].reverse().find((r) => r.finished) ??
-          upcoming[0] ??
-          rounds[0]
-        roundId = pick?.id ?? null
-        roundName = pick?.name ?? null
-        startsAt = pick?.startsAt ?? null
+        rounds = (tour?.rounds ?? []) as typeof rounds
+      } catch {
+        // Without the list, a round asked for still shows.
       }
+      // The game on now; else the next one if it starts within 3 hours;
+      // else the last one played (to review); else the first to come.
+      const now = Date.now()
+      const upcoming = rounds.filter((r) => !r.finished && !r.ongoing)
+      const auto =
+        rounds.find((r) => r.ongoing) ??
+        upcoming.find((r) => (r.startsAt ?? 0) - now < SOON_MS) ??
+        [...rounds].reverse().find((r) => r.finished) ??
+        upcoming[0] ??
+        rounds[0]
+      const pick = round ? rounds.find((r) => r.id === round) : auto
+      const roundId = round ?? pick?.id ?? null
+      const roundName = pick?.name ?? null
+      const startsAt = pick?.startsAt ?? null
+      const list: WchRound[] = rounds
+        .filter(
+          (r) =>
+            r.finished || r.ongoing || r.id === roundId || r.id === auto?.id,
+        )
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          finished: !!r.finished,
+          ongoing: !!r.ongoing,
+        }))
       if (cancelled) return
       if (!roundId) {
         setState((s) => ({
@@ -214,7 +240,13 @@ export const useWchLive = (opts: {
         retry = setTimeout(start, backoff())
         return
       }
-      setState((s) => ({ ...s, roundName, startsAt }))
+      setState((s) => ({
+        ...s,
+        roundName,
+        startsAt,
+        rounds: list,
+        defaultRound: auto?.id ?? null,
+      }))
       follow(roundId)
     }
 

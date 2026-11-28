@@ -69,7 +69,7 @@ import {
   startWchVisit,
 } from 'src/components/WCh/visit'
 import { trackWchGuess } from 'src/lib/analytics'
-import { LiveStatus, useWchLive } from 'src/components/WCh/useWchLive'
+import { LiveStatus, WchRound, useWchLive } from 'src/components/WCh/useWchLive'
 import {
   LIVE_MAIA_ELO,
   LIVE_RATING_BANDS,
@@ -182,7 +182,17 @@ type Tally = {
   stockfish: number | null
 }
 
+/*
+ * Each game the page shows starts from scratch (its moves, guesses and the
+ * move selected), so switching games remounts the page.
+ */
 export default function OraclePage() {
+  const router = useRouter()
+  const { round, game, feed } = router.isReady ? router.query : {}
+  return <OraclePageGame key={`${round ?? ''}|${game ?? ''}|${feed ?? ''}`} />
+}
+
+function OraclePageGame() {
   const router = useRouter()
   const demo = router.query.demo === '1'
   const roundQ =
@@ -712,6 +722,25 @@ export default function OraclePage() {
           : ''
       }`
 
+  // The match's games, to switch between (the one shown when none is asked
+  // for opens without ?round).
+  const shownRound = roundQ ?? live.defaultRound
+  const pickGame = (id: string) => {
+    if (id === shownRound) return
+    router.push(
+      {
+        pathname: router.pathname,
+        query: id === live.defaultRound ? {} : { round: id },
+      },
+      undefined,
+      { scroll: false },
+    )
+  }
+  const gamePicker =
+    !demo && !feedQ && live.rounds.length > 1 ? (
+      <GamePicker rounds={live.rounds} current={shownRound} onPick={pickGame} />
+    ) : null
+
   const paneBody = (
     <>
       {shownTab === 'chances' ? (
@@ -748,6 +777,7 @@ export default function OraclePage() {
   // first paint.
   const mobileView = (
     <>
+      {gamePicker ? <div className="px-2 pt-1">{gamePicker}</div> : null}
       <div className="flex h-11 items-center gap-2 px-2">
         <PlayerHalf
           id={ids.white}
@@ -877,6 +907,7 @@ export default function OraclePage() {
               <Players
                 title={title}
                 score={demo ? '0–0' : null}
+                picker={gamePicker}
                 clockWhite={clockWhiteNow}
                 clockBlack={clockBlackNow}
                 onMove={toMove}
@@ -1045,6 +1076,40 @@ const SideMark: React.FC<{ side: Side }> = ({ side }) => (
   />
 )
 
+/** The match's games by number, the one on show marked, a live one dotted. */
+const GamePicker: React.FC<{
+  rounds: WchRound[]
+  current: string | null
+  onPick: (id: string) => void
+}> = ({ rounds, current, onPick }) => (
+  <div className="flex flex-wrap items-center gap-1">
+    <span className="mr-1 text-[11px] text-white/50">Game</span>
+    {rounds.map((r) => {
+      const n = r.name.match(/\d+/)?.[0] ?? r.name
+      const on = r.id === current
+      return (
+        <button
+          key={r.id}
+          type="button"
+          onClick={() => onPick(r.id)}
+          aria-current={on ? 'page' : undefined}
+          title={`${r.name}${r.ongoing ? ' (live)' : ''}`}
+          className={`relative flex h-6 min-w-6 items-center justify-center rounded px-1.5 text-xs tabular-nums transition ${
+            on
+              ? 'bg-white font-semibold text-black'
+              : 'bg-white/[0.06] text-white/70 hover:bg-white/[0.12] hover:text-white'
+          }`}
+        >
+          {n}
+          {r.ongoing ? (
+            <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-red-500" />
+          ) : null}
+        </button>
+      )
+    })}
+  </div>
+)
+
 const Players: React.FC<{
   title: string
   /** The match score, when known. */
@@ -1053,7 +1118,9 @@ const Players: React.FC<{
   clockBlack: number
   onMove: Side | null
   thinking: number
-}> = ({ title, score, clockWhite, clockBlack, onMove, thinking }) => {
+  /** The match's games, to switch between. */
+  picker?: React.ReactNode
+}> = ({ title, score, clockWhite, clockBlack, onMove, thinking, picker }) => {
   const { white, black } = useWch()
   return (
     <div className="overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md">
@@ -1070,6 +1137,9 @@ const Players: React.FC<{
           </p>
         ) : null}
       </div>
+      {picker ? (
+        <div className="border-b border-glass-border px-3 py-1.5">{picker}</div>
+      ) : null}
       <PlayerRow
         id={black}
         side="black"
