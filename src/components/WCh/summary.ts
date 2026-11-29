@@ -113,3 +113,32 @@ export const summarize = (plies: LivePly[]): GameSummary => {
 
   return { sides, surprises, swings: swings.slice(0, TOP), dangerous, thinks }
 }
+
+/** Why a move is one of the game's moments. */
+export type Moment =
+  | { kind: 'surprise'; p: number; rank: number }
+  | { kind: 'swing'; before: number; after: number }
+  | { kind: 'danger'; risk: number }
+  | { kind: 'think'; seconds: number }
+
+/**
+ * The summary's moves in the order they were played, each with every reason
+ * it made the summary (a long think can also be a surprise).
+ */
+export const keyMoments = (s: GameSummary) => {
+  const at = new Map<number, { ply: LivePly; why: Moment[] }>()
+  const add = (ply: LivePly, m: Moment) => {
+    const e = at.get(ply.index) ?? { ply, why: [] }
+    e.why.push(m)
+    at.set(ply.index, e)
+  }
+  s.swings.forEach((w) =>
+    add(w.ply, { kind: 'swing', before: w.before, after: w.after }),
+  )
+  s.surprises.forEach((p) =>
+    add(p, { kind: 'surprise', p: p.pPlayed, rank: p.rank }),
+  )
+  s.dangerous.forEach((d) => add(d.ply, { kind: 'danger', risk: d.risk }))
+  s.thinks.forEach((p) => add(p, { kind: 'think', seconds: p.think }))
+  return [...at.values()].sort((a, b) => a.ply.index - b.ply.index)
+}

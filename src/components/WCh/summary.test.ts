@@ -1,5 +1,5 @@
 import type { LivePly } from './game1'
-import { summarize } from './summary'
+import { keyMoments, summarize } from './summary'
 
 const ply = (i: number, over: Partial<LivePly>): LivePly =>
   ({
@@ -77,5 +77,17 @@ describe('the game from Maia’s point of view', () => {
     ])
     expect(s.dangerous.map((r) => r.ply.index)).toEqual([1, 2])
     expect(s.thinks.map((p) => p.index)).toEqual([2, 0])
+  })
+
+  it('puts the moments in move order, a move once with all its reasons', () => {
+    const s = summarize([
+      ply(0, { rank: 1 }),
+      ply(1, { rank: 5, pPlayed: 0.02, think: 900 }),
+      ply(2, { rank: 1, think: 600 }),
+    ])
+    const m = keyMoments(s)
+    expect(m.map((e) => e.ply.index)).toEqual([1, 2])
+    expect(m[0].why.map((w) => w.kind)).toEqual(['surprise', 'think'])
+    expect(m[1].why).toEqual([{ kind: 'think', seconds: 600 }])
   })
 })
