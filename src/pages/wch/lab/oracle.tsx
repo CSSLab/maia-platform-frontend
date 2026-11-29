@@ -2636,7 +2636,7 @@ const GlanceChart: React.FC<{
                     y={ry(p.risk)}
                     width={bar}
                     height={rBase - ry(p.risk)}
-                    fill={RISK_INK}
+                    fill={PLAYERS[p.mover].color}
                     fillOpacity={shown === null || shown === p.index ? 1 : 0.6}
                   />
                 ) : null,
@@ -2754,7 +2754,7 @@ const GlanceChart: React.FC<{
               textAnchor={anchor}
               fontSize={11}
               fontWeight={700}
-              fill={RISK_INK}
+              fill={PLAYERS[sp.mover].color}
               pointerEvents="none"
               {...halo}
             >
