@@ -1,0 +1,18 @@
+/*
+ * Maia's report on each game of the match, once it's written: a blog post with
+ * the game's infographic. The game summary on /wch links to it.
+ */
+export interface GameReport {
+  round: number
+  /** The blog post ("/blog/wch-game-4"). */
+  href: string
+  /** Its preview image, 1200x630. */
+  image: string
+}
+
+export const WCH_REPORTS: GameReport[] = [
+  { round: 4, href: '/blog/wch-game-4', image: '/blog/wch-game-4/og.png' },
+]
+
+export const reportFor = (round: number | null) =>
+  WCH_REPORTS.find((r) => r.round === round) ?? null

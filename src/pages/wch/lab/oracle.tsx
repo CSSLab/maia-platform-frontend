@@ -20,6 +20,7 @@ import { MaiaDownloadPrompt } from 'src/components/Common/MaiaDownloadPrompt'
 import { UnderlineTabs } from 'src/components/Common/UnderlineTabs'
 import {
   BASE_SECONDS,
+  PLAYERS,
   PlayerId,
   clockCurve,
   fmtClock,
@@ -54,7 +55,8 @@ import {
   usualThink,
 } from 'src/components/WCh/feed'
 import { buildLive } from 'src/components/WCh/liveAdapter'
-import { summarize } from 'src/components/WCh/summary'
+import { Moment, keyMoments, summarize } from 'src/components/WCh/summary'
+import { reportFor } from 'src/components/WCh/reports'
 import { useWchFeed } from 'src/components/WCh/useWchFeed'
 import {
   WchSource,
@@ -162,6 +164,8 @@ interface WchData {
   feedOn: boolean
   /** The feed's pre-game bundle (usual blunder risk by phase). */
   pregame: Pregame | null
+  /** The match game on show (null: a feed replay). */
+  round: number | null
 }
 
 const WchCtx = React.createContext<WchData | null>(null)
@@ -451,8 +455,37 @@ function OraclePageGame() {
     hasCrowd: demo,
     feedOn,
     pregame: feed.pregame,
+    round: demo
+      ? 1
+      : feedQ
+        ? null
+        : Number(live.roundName?.match(/\d+/)?.[0]) || null,
   }
   const { plies, next } = data
+
+  // A finished game's summary stays up while a moment picked from it is on
+  // the board (the position after the move); any other move brings the move
+  // panel back.
+  const [storyAt, setStoryAt] = useState<number | null>(null)
+  const pinned = storyAt !== null && shown === storyAt
+  const story: Story | null =
+    next.over && (isLive || pinned)
+      ? {
+          at: pinned ? storyAt : null,
+          onPick: (i) => {
+            const off = pinned && i === storyAt
+            setStoryAt(off ? null : i)
+            go(off ? LIVE : i)
+          },
+        }
+      : null
+  const backToStory =
+    next.over && !isLive && !story
+      ? () => {
+          setStoryAt(null)
+          go(LIVE)
+        }
+      : undefined
   guessMoveRef.current = {
     moveNumber: next.moveNumber,
     color: next.color,
@@ -847,8 +880,8 @@ function OraclePageGame() {
           shownSan={hoverSan}
           onShow={setHoverSan}
           myGuess={ply ? (guesses[ply.index] ?? null) : null}
-          onJump={(i) => go(i - 1)}
-          onBack={next.over && !isLive ? () => go(LIVE) : undefined}
+          onBack={backToStory}
+          story={story}
         />
         <MoveStrip
           sel={shown}
@@ -1038,8 +1071,8 @@ function OraclePageGame() {
                 onShow={setHoverSan}
                 hoverSan={hoverSan}
                 myGuess={ply ? (guesses[ply.index] ?? null) : null}
-                onJump={(i) => go(i - 1)}
-                onBack={next.over && !isLive ? () => go(LIVE) : undefined}
+                onBack={backToStory}
+                story={story}
                 lastResult={
                   !demo && LIVE > 0 && guesses[LIVE - 1]
                     ? {
@@ -2364,139 +2397,236 @@ const resultText = (result: string, white: PlayerId, black: PlayerId) =>
  * the moves it least expected, where its win chances swung, the most dangerous
  * positions and the longest thinks. A move opens it on the board.
  */
+/** How often a predictor's first choice was the move played, as a bar. */
+const CalledBar: React.FC<{
+  label: string
+  color: string
+  n: number
+  of: number
+}> = ({ label, color, n, of }) => (
+  <div className="mt-1.5" title={`${n} of ${of} moves`}>
+    <div className="flex items-baseline justify-between gap-2 text-[11px] leading-4">
+      <span className="truncate text-white/60">{label}</span>
+      <span className="font-semibold tabular-nums" style={{ color }}>
+        {pct(n / of)}
+      </span>
+    </div>
+    <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-white/10">
+      <div
+        className="h-full rounded-full"
+        style={{ width: `${(n / of) * 100}%`, background: color }}
+      />
+    </div>
+  </div>
+)
+
+/** The summary's state: the moment on the board, if one is. */
+interface Story {
+  at: number | null
+  onPick: (index: number) => void
+}
+
 const GameStory: React.FC<{
-  onJump: (index: number) => void
+  story: Story
   compact?: boolean
-}> = ({ onJump, compact }) => {
-  const { plies, white, black } = useWch()
+}> = ({ story, compact }) => {
+  const { plies, white, black, round } = useWch()
   const s = useMemo(() => summarize(plies), [plies])
+  const moments = useMemo(() => keyMoments(s), [s])
+  const report = reportFor(round)
   const personal = plies.some((p) => p.personal)
   const maiaOf = (id: PlayerId) => (personal ? `Maia${surname(id)}` : 'Maia')
   const ids = { white, black }
 
-  const row = (p: LivePly, right: React.ReactNode, note?: React.ReactNode) => (
-    <button
-      key={p.index}
-      onClick={() => onJump(p.index)}
-      className="flex w-full items-center justify-between gap-3 rounded px-2 py-1 text-left hover:bg-glass-stronger"
-    >
-      <span className="flex min-w-0 items-center gap-1.5 text-sm">
-        <span className="font-medium text-white">
-          {moveNo(p.moveNumber, p.color)}
-          {p.san}
-        </span>
-        {p.mark ? <MarkChip mark={p.mark} /> : null}
-        {note ? (
-          <span className="truncate text-xs text-white/50">{note}</span>
-        ) : null}
-      </span>
-      <span className="shrink-0 text-xs tabular-nums text-white/75">
-        {right}
-      </span>
-    </button>
-  )
-  const section = (title: string, hint: string, body: React.ReactNode) => (
-    <section className={compact ? 'mt-2' : 'mt-3'}>
-      <h3
-        className="px-2 text-[11px] font-semibold uppercase tracking-wider text-white/45"
-        title={hint}
-      >
-        {title}
-      </h3>
-      <div className="mt-0.5">{body}</div>
-    </section>
-  )
+  const why = (m: Moment, p: LivePly) => {
+    switch (m.kind) {
+      case 'surprise':
+        return {
+          tag: 'Surprise',
+          color: MAIA,
+          hint: 'One of the moves his Maia gave the least chance',
+          text: `Maia gave it ${pct(m.p)}, its #${m.rank} choice`,
+        }
+      case 'swing':
+        return {
+          tag: 'Turning point',
+          color: '#ffffff',
+          hint: "One of the moves that changed Maia's win chances the most",
+          text: `${surname(p.mover)}'s winning chances ${pct(m.before)} → ${pct(m.after)}`,
+        }
+      case 'danger':
+        return {
+          tag: 'Danger',
+          color: '#fdae61',
+          hint: 'One of the positions where a blunder was likeliest, from his own model',
+          text: `${riskPct(m.risk)} chance of a blunder, ${
+            p.mark ? 'and he slipped' : 'and he held'
+          }`,
+        }
+      case 'think':
+        return {
+          tag: 'Long think',
+          color: 'rgba(255,255,255,0.6)',
+          hint: 'One of the moves he spent the most time on',
+          text: `${Math.round(m.seconds / 60)} minutes on it`,
+        }
+    }
+  }
 
   return (
     <div
       className={`red-scrollbar min-h-0 flex-1 overflow-y-auto pb-3 ${
-        compact ? 'px-1' : 'px-2'
+        compact ? 'px-2' : 'px-4'
       }`}
     >
-      <p className="px-2 text-xs text-white/50">
-        The game through Maia&apos;s eyes. Pick a move to see it on the board.
-      </p>
-      {section(
-        'How often Maia called it',
-        "Each player's Maia: how often its first choice was the move he played",
-        (['white', 'black'] as const).map((side) => {
+      {report ? (
+        <a
+          href={report.href}
+          className="group mb-3 flex items-center gap-3 rounded-md p-1.5 pr-3 transition hover:brightness-110"
+          style={{ background: MAIA }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={report.image}
+            alt=""
+            className="block aspect-[1200/630] w-[104px] shrink-0 rounded bg-white object-cover"
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-black/60">
+              Game {report.round} report
+            </span>
+            <span className="block text-sm font-semibold leading-5 text-black">
+              The game through Maia&apos;s eyes
+            </span>
+          </span>
+          <span className="material-symbols-outlined shrink-0 !text-[20px] text-black transition group-hover:translate-x-0.5">
+            arrow_forward
+          </span>
+        </a>
+      ) : null}
+
+      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-white/45">
+        Who called his moves
+      </h3>
+      <div className="mt-1.5 grid grid-cols-2 gap-2">
+        {(['white', 'black'] as const).map((side) => {
           const x = s.sides[side]
-          if (!x.moves) return null
+          const id = ids[side]
           return (
-            <div key={side} className="px-2 py-1">
-              <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="font-medium" style={{ color: MAIA }}>
-                  {maiaOf(ids[side])}
-                </span>
-                <span className="tabular-nums text-white/80">
-                  {x.maiaTop} of {x.moves}{' '}
-                  <span className="text-white/45">
-                    ({pct(x.maiaTop / x.moves)})
-                  </span>
-                </span>
-              </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full"
-                  style={{
-                    width: `${(x.maiaTop / x.moves) * 100}%`,
-                    background: MAIA,
-                  }}
-                />
-              </div>
-              {x.sfMoves ? (
-                <p className="mt-0.5 text-[11px] text-white/45">
-                  Stockfish&apos;s first choice: {x.sfTop} of {x.sfMoves}
-                </p>
-              ) : null}
+            <div
+              key={side}
+              className="rounded-md px-2.5 py-2"
+              style={{ background: PLAYERS[id].colorSoft }}
+              title={`How often ${maiaOf(id)}'s first choice, and Stockfish's, was the move ${surname(id)} played`}
+            >
+              <p
+                className="truncate text-xs font-semibold"
+                style={{ color: PLAYERS[id].color }}
+              >
+                {surname(id)}
+              </p>
+              {x.moves ? (
+                <>
+                  <CalledBar
+                    label={maiaOf(id)}
+                    color={MAIA}
+                    n={x.maiaTop}
+                    of={x.moves}
+                  />
+                  {x.sfMoves ? (
+                    <CalledBar
+                      label="Stockfish"
+                      color={ENGINE}
+                      n={x.sfTop}
+                      of={x.sfMoves}
+                    />
+                  ) : null}
+                </>
+              ) : (
+                <p className="mt-1 text-xs text-white/45">No moves yet</p>
+              )}
             </div>
           )
-        }),
-      )}
-      {s.surprises.length
-        ? section(
-            "Moves Maia didn't see coming",
-            'The moves its Maia gave the least chance',
-            s.surprises.map((p) =>
-              row(p, `${pct(p.pPlayed)} · #${p.rank}`, surname(p.mover)),
-            ),
-          )
-        : null}
-      {s.swings.length
-        ? section(
-            'Turning points',
-            "The moves that changed Maia's win chances the most",
-            s.swings.map((w) =>
-              row(
-                w.ply,
-                `${pct(w.before)} → ${pct(w.after)}`,
-                `${surname(w.ply.mover)}'s winning chances`,
-              ),
-            ),
-          )
-        : null}
-      {s.dangerous.length
-        ? section(
-            'Most dangerous positions',
-            'The chance he would blunder there, from his own model, and the move he played',
-            s.dangerous.map((r) =>
-              row(
-                r.ply,
-                riskPct(r.risk),
-                r.ply.mark ? 'he slipped' : 'he held',
-              ),
-            ),
-          )
-        : null}
-      {s.thinks.length
-        ? section(
-            'Longest thinks',
-            'The moves he spent the most time on',
-            s.thinks.map((p) =>
-              row(p, `${Math.round(p.think / 60)} min`, surname(p.mover)),
-            ),
-          )
-        : null}
+        })}
+      </div>
+
+      {moments.length ? (
+        <>
+          <div className="mt-4 flex items-baseline justify-between gap-2">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-white/45">
+              Key moments
+            </h3>
+            {story.at !== null ? (
+              <button
+                onClick={() => story.onPick(story.at as number)}
+                className="text-[11px] font-medium text-human-1 hover:text-white"
+              >
+                Back to the final position
+              </button>
+            ) : null}
+          </div>
+          <p className="text-[11px] text-white/40">
+            Pick one to see it on the board.
+          </p>
+          <ol className="relative mt-1.5">
+            <span
+              aria-hidden
+              className="absolute bottom-3 left-[5px] top-3 w-px bg-white/15"
+            />
+            {moments.map(({ ply: p, why: ms }) => (
+              <li key={p.index}>
+                <button
+                  onClick={() => story.onPick(p.index)}
+                  aria-pressed={story.at === p.index}
+                  className={`relative flex w-full gap-3 rounded py-1.5 pr-2 text-left ${
+                    story.at === p.index
+                      ? 'bg-white/[0.08] ring-1 ring-white/25'
+                      : 'hover:bg-glass-stronger'
+                  }`}
+                >
+                  <span
+                    className="relative mt-[5px] h-[11px] w-[11px] shrink-0 rounded-full border-2 border-[#1c1a19]"
+                    style={{ background: PLAYERS[p.mover].color }}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5 text-sm">
+                      <span className="font-semibold text-white">
+                        {moveNo(p.moveNumber, p.color)}
+                        {p.san}
+                      </span>
+                      {p.mark ? <MarkChip mark={p.mark} /> : null}
+                      <span
+                        className="text-xs"
+                        style={{ color: PLAYERS[p.mover].color }}
+                      >
+                        {surname(p.mover)}
+                      </span>
+                    </span>
+                    {ms.map((m) => {
+                      const w = why(m, p)
+                      return (
+                        <span
+                          key={m.kind}
+                          className="mt-0.5 flex items-baseline gap-1.5 text-xs text-white/65"
+                          title={w.hint}
+                        >
+                          <span
+                            className="shrink-0 text-[10px] font-semibold uppercase tracking-wide"
+                            style={{ color: w.color }}
+                          >
+                            {w.tag}
+                          </span>
+                          <span className="min-w-0">{w.text}</span>
+                        </span>
+                      )
+                    })}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : null}
     </div>
   )
 }
@@ -2519,12 +2649,12 @@ const MovePanel: React.FC<{
   myGuess: string | null
   /** Live: your guess for the move just played. */
   lastResult: { san: string; guess: string } | null
-  /** Show a move (its index in the game). */
-  onJump: (index: number) => void
   /** A finished game, an earlier move on show: back to the summary. */
   onBack?: () => void
+  /** A finished game's summary, while it's up. */
+  story: Story | null
 }> = ({
-  ply,
+  ply: plyIn,
   cands,
   sf,
   signedIn,
@@ -2539,9 +2669,11 @@ const MovePanel: React.FC<{
   hoverSan,
   myGuess,
   lastResult,
-  onJump,
+  story,
   onBack,
 }) => {
+  // The summary keeps the panel while a moment of it is on the board.
+  const ply = story ? null : plyIn
   const data = useWch()
   const { next, personal, hasCrowd } = data
   const live = !ply
@@ -2625,7 +2757,7 @@ const MovePanel: React.FC<{
       </div>
 
       {over ? (
-        <GameStory onJump={onJump} />
+        <GameStory story={story!} />
       ) : (
         <div className="red-scrollbar min-h-0 flex-1 overflow-y-auto pb-2">
           <div className="grid grid-cols-[72px_1fr_40px_56px] items-end gap-2 px-4 pb-1.5 pt-1 text-[10px] text-white/40">
@@ -3047,12 +3179,12 @@ const MobilePrediction: React.FC<{
   shownSan: string | null
   onShow: (san: string | null) => void
   myGuess: string | null
-  /** Show a move (its index in the game). */
-  onJump: (index: number) => void
   /** A finished game, an earlier move on show: back to the summary. */
   onBack?: () => void
+  /** A finished game's summary, while it's up. */
+  story: Story | null
 }> = ({
-  ply,
+  ply: plyIn,
   cands,
   sf,
   mover,
@@ -3066,9 +3198,11 @@ const MobilePrediction: React.FC<{
   shownSan,
   onShow,
   myGuess,
-  onJump,
+  story,
   onBack,
 }) => {
+  // The summary keeps the panel while a moment of it is on the board.
+  const ply = story ? null : plyIn
   const data = useWch()
   const { next, personal, hasCrowd } = data
   const [all, setAll] = useState(false)
@@ -3156,7 +3290,7 @@ const MobilePrediction: React.FC<{
       ) : null}
       {over ? (
         <div className="pb-2">
-          <GameStory onJump={onJump} compact />
+          <GameStory story={story!} compact />
         </div>
       ) : null}
       {!over && cands.length === 0 ? (
@@ -3165,7 +3299,7 @@ const MobilePrediction: React.FC<{
         </p>
       ) : null}
       <div className="grid grid-cols-3 gap-1 px-1.5 pb-1.5">
-        {tiles.map((c, i) => {
+        {(over ? [] : tiles).map((c, i) => {
           const isPlayed = playedSan === c.san
           const isMine = live && guess === c.san
           return (
