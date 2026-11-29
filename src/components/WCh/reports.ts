@@ -12,6 +12,7 @@ export interface GameReport {
 
 export const WCH_REPORTS: GameReport[] = [
   { round: 4, href: '/blog/wch-game-4', image: '/blog/wch-game-4/og.png' },
+  { round: 5, href: '/blog/wch-game-5', image: '/blog/wch-game-5/og.png' },
 ]
 
 export const reportFor = (round: number | null) =>

@@ -279,7 +279,7 @@ export const HomeHero: React.FC<Props> = ({ scrollHandler }: Props) => {
             </div>
             <HomeNews
               news={NEWS_ITEMS}
-              className="order-last -mt-6 w-full md:order-none md:mt-0 md:min-h-32 md:flex-1"
+              className="order-last -mt-6 w-full md:order-none md:mt-0 md:min-h-56 md:flex-1"
             />
           </div>
           {/* The cards keep their height beside a taller left column, except
