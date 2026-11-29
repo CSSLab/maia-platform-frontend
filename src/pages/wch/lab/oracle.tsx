@@ -2426,6 +2426,178 @@ interface Story {
   onPick: (index: number) => void
 }
 
+/**
+ * The game at a glance: each player's winning chances by Maia, White's up
+ * and Black's down, with the key moments on the curve (pick one to see it on
+ * the board) and, from the research feed, where a blunder was likeliest.
+ */
+const GlanceChart: React.FC<{
+  moments: { ply: LivePly }[]
+  story: Story
+}> = ({ moments, story }) => {
+  const { plies, white, black } = useWch()
+  const [ref, { width: w }] = useElementSize<HTMLDivElement>()
+  const n = Math.max(plies.length, 2)
+  const known = plies.filter((p) => p.bar)
+  const risks = plies.some((p) => p.risk != null)
+  if (known.length < 2) return null
+  // Maia's chances see-saw a little with the side to move: each point is the
+  // mean of two plies, so the curve shows the trend.
+  const smooth = new Map<number, { W: number; B: number }>()
+  known.forEach((p, k) => {
+    const q = known[k - 1]?.bar ?? p.bar!
+    smooth.set(p.index, { W: (p.bar!.W + q.W) / 2, B: (p.bar!.B + q.B) / 2 })
+  })
+  const chance = (i: number) => smooth.get(i)
+
+  const H = 96
+  const half = H / 2
+  const top = Math.max(
+    0.2,
+    ...[...smooth.values()].map((b) => Math.max(b.W, b.B)),
+  )
+  // Round the scale up to a tenth, so its label is a round number.
+  const scale = Math.ceil(top * 10) / 10
+  const L = 4
+  const R = 4
+  const x = (i: number) => L + ((w - L - R) * i) / (n - 1)
+  const y = (v: number) => half - (v / scale) * (half - 4)
+  const area = (side: 'W' | 'B') => {
+    const sign = side === 'W' ? 1 : -1
+    const pts = known.map(
+      (p) => `${x(p.index)},${y(sign * chance(p.index)![side])}`,
+    )
+    return `M${x(known[0].index)},${half}L${pts.join('L')}L${x(
+      known[known.length - 1].index,
+    )},${half}Z`
+  }
+  const maxRisk = Math.max(0.05, ...plies.map((p) => p.risk ?? 0))
+  const cell = (w - L - R) / (n - 1)
+  const at = story.at
+  const ticks = []
+  for (let m = 10; m * 2 - 2 < n; m += 10) ticks.push(m)
+
+  return (
+    <div ref={ref} className="mt-4 select-none">
+      {w > 0 ? (
+        <svg width={w} height={H + (risks ? 12 : 0) + 14} className="block">
+          <text
+            x={L}
+            y={10}
+            fontSize={10}
+            fontWeight={600}
+            fill={PLAYERS[white].color}
+          >
+            {surname(white)}&apos;s winning chances
+          </text>
+          <text
+            x={L}
+            y={H - 3}
+            fontSize={10}
+            fontWeight={600}
+            fill={PLAYERS[black].color}
+          >
+            {surname(black)}&apos;s winning chances
+          </text>
+          <text
+            x={w - R}
+            y={10}
+            fontSize={9}
+            textAnchor="end"
+            fill="rgba(255,255,255,0.35)"
+          >
+            {pct(scale)}
+          </text>
+          <path d={area('W')} fill={PLAYERS[white].color} fillOpacity={0.45} />
+          <path d={area('B')} fill={PLAYERS[black].color} fillOpacity={0.45} />
+          <line
+            x1={L}
+            x2={w - R}
+            y1={half}
+            y2={half}
+            stroke="rgba(255,255,255,0.25)"
+          />
+          {at !== null ? (
+            <line
+              x1={x(at)}
+              x2={x(at)}
+              y1={0}
+              y2={H + (risks ? 12 : 0)}
+              stroke="rgba(255,255,255,0.6)"
+              strokeDasharray="2 2"
+            />
+          ) : null}
+          {risks
+            ? plies.map((p) =>
+                p.risk != null ? (
+                  <rect
+                    key={p.index}
+                    x={x(p.index) - cell / 2}
+                    y={H + 3}
+                    width={Math.max(1, cell)}
+                    height={7}
+                    fill="#fdae61"
+                    fillOpacity={Math.min(1, Math.sqrt(p.risk / maxRisk))}
+                  >
+                    <title>
+                      {`${moveNo(p.moveNumber, p.color)}${p.san}: ${riskPct(
+                        p.risk,
+                      )} chance of a blunder`}
+                    </title>
+                  </rect>
+                ) : null,
+              )
+            : null}
+          {ticks.map((m) => (
+            <text
+              key={m}
+              x={x(m * 2 - 2)}
+              y={H + (risks ? 12 : 0) + 11}
+              fontSize={9}
+              textAnchor="middle"
+              fill="rgba(255,255,255,0.35)"
+            >
+              {m}
+            </text>
+          ))}
+          {moments.map(({ ply: p }) => {
+            const b = chance(p.index)
+            const v = b ? (p.color === 'white' ? b.W : -b.B) : 0
+            const on = at === p.index
+            return (
+              <g
+                key={p.index}
+                className="cursor-pointer"
+                onClick={() => story.onPick(p.index)}
+              >
+                <title>{`${moveNo(p.moveNumber, p.color)}${p.san}`}</title>
+                <circle cx={x(p.index)} cy={y(v)} r={9} fill="transparent" />
+                <circle
+                  cx={x(p.index)}
+                  cy={y(v)}
+                  r={on ? 5 : 3.5}
+                  fill={PLAYERS[p.mover].color}
+                  stroke={on ? '#fff' : '#1c1a19'}
+                  strokeWidth={on ? 2 : 1.5}
+                />
+              </g>
+            )
+          })}
+        </svg>
+      ) : null}
+      <p className="mt-0.5 flex justify-between text-[10px] text-white/40">
+        <span>By Maia, move by move</span>
+        {risks ? (
+          <span className="flex items-center gap-1">
+            <span className="inline-block h-2 w-2 rounded-sm bg-[#fdae61]" />
+            Blunder risk
+          </span>
+        ) : null}
+      </p>
+    </div>
+  )
+}
+
 const GameStory: React.FC<{
   story: Story
   compact?: boolean
@@ -2433,6 +2605,23 @@ const GameStory: React.FC<{
   const { plies, white, black, round } = useWch()
   const s = useMemo(() => summarize(plies), [plies])
   const moments = useMemo(() => keyMoments(s), [s])
+  // A moment picked on the chart: bring its row into view once it's selected.
+  const rows = useRef(new Map<number, HTMLLIElement>())
+  const scrollTo = useRef<number | null>(null)
+  useEffect(() => {
+    if (story.at === null || scrollTo.current !== story.at) return
+    scrollTo.current = null
+    rows.current
+      .get(story.at)
+      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [story.at])
+  const chartStory: Story = {
+    at: story.at,
+    onPick: (i) => {
+      scrollTo.current = i
+      story.onPick(i)
+    },
+  }
   const report = reportFor(round)
   const personal = plies.some((p) => p.personal)
   const maiaOf = (id: PlayerId) => (personal ? `Maia${surname(id)}` : 'Maia')
@@ -2492,10 +2681,10 @@ const GameStory: React.FC<{
             className="block aspect-[1200/630] w-[104px] shrink-0 rounded bg-white object-cover"
           />
           <span className="min-w-0 flex-1">
-            <span className="block text-[10px] font-semibold uppercase tracking-wider text-black/60">
-              Game {report.round} report
-            </span>
             <span className="block text-sm font-semibold leading-5 text-black">
+              Read the Game {report.round} report
+            </span>
+            <span className="block text-xs leading-4 text-black/70">
               The game through Maia&apos;s eyes
             </span>
           </span>
@@ -2505,7 +2694,7 @@ const GameStory: React.FC<{
         </a>
       ) : null}
 
-      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-white/45">
+      <h3 className="text-sm font-semibold text-white/85">
         Who called his moves
       </h3>
       <div className="mt-1.5 grid grid-cols-2 gap-2">
@@ -2550,31 +2739,38 @@ const GameStory: React.FC<{
         })}
       </div>
 
+      <GlanceChart moments={moments} story={chartStory} />
+
       {moments.length ? (
         <>
           <div className="mt-4 flex items-baseline justify-between gap-2">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-white/45">
-              Key moments
-            </h3>
+            <h3 className="text-sm font-semibold text-white/85">Key moments</h3>
             {story.at !== null ? (
               <button
                 onClick={() => story.onPick(story.at as number)}
-                className="text-[11px] font-medium text-human-1 hover:text-white"
+                className="text-xs font-medium text-human-1 hover:text-white"
               >
                 Back to the final position
               </button>
-            ) : null}
+            ) : (
+              <span className="text-xs text-white/40">
+                Pick one to see it on the board
+              </span>
+            )}
           </div>
-          <p className="text-[11px] text-white/40">
-            Pick one to see it on the board.
-          </p>
           <ol className="relative mt-1.5">
             <span
               aria-hidden
               className="absolute bottom-3 left-[5px] top-3 w-px bg-white/15"
             />
             {moments.map(({ ply: p, why: ms }) => (
-              <li key={p.index}>
+              <li
+                key={p.index}
+                ref={(el) => {
+                  if (el) rows.current.set(p.index, el)
+                  else rows.current.delete(p.index)
+                }}
+              >
                 <button
                   onClick={() => story.onPick(p.index)}
                   aria-pressed={story.at === p.index}
@@ -2611,7 +2807,7 @@ const GameStory: React.FC<{
                           title={w.hint}
                         >
                           <span
-                            className="shrink-0 text-[10px] font-semibold uppercase tracking-wide"
+                            className="shrink-0 font-medium"
                             style={{ color: w.color }}
                           >
                             {w.tag}
