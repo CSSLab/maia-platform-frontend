@@ -100,7 +100,7 @@ export const HomeNews = ({ news, className = '' }: Props) => {
         </div>
         {/* The last 1.5rem fade out, to show the list goes on; the list ends
             with as much room, so its last headline scrolls clear of the fade. */}
-        <ul className="max-h-36 min-h-0 flex-1 divide-y divide-white/5 overflow-y-auto pb-5 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)] [scrollbar-color:rgb(255_255_255/0.18)_transparent] [scrollbar-width:thin] md:max-h-none">
+        <ul className="max-h-56 min-h-0 flex-1 divide-y divide-white/5 overflow-y-auto pb-5 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)] [scrollbar-color:rgb(255_255_255/0.18)_transparent] [scrollbar-width:thin] md:max-h-none">
           {news.map((item, index) => (
             <li key={`${item.date}-${index}`}>
               <Headline item={item} />
