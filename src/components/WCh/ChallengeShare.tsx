@@ -2,7 +2,8 @@
  * Sharing a Maia Challenge: how you did (once you've played it) or just the
  * challenge, as text with a link, ready to paste or post.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import {
   trackWchChallengeShareOpened,
@@ -96,6 +97,26 @@ export const attempts = (tally: ChallengeTally | undefined) => {
 
 type Mode = 'result' | 'challenge'
 
+/** The old way to copy, for browsers (and in-app ones) that refuse the new. */
+const copyByCommand = (text: string) => {
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  document.body.appendChild(area)
+  area.select()
+  area.setSelectionRange(0, text.length)
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {
+    ok = false
+  }
+  area.remove()
+  return ok
+}
+
 export const ChallengeShareModal: React.FC<{
   round: number
   /** The game to share, if any: the one just played, or the best. */
@@ -112,6 +133,9 @@ export const ChallengeShareModal: React.FC<{
   }, [])
   const [mode, setMode] = useState<Mode>(game ? 'result' : 'challenge')
   const [copied, setCopied] = useState(false)
+  // Copying failed: the text is selected for the player to copy.
+  const [manual, setManual] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
   const [canShare, setCanShare] = useState(false)
   useEffect(() => setCanShare(typeof navigator.share === 'function'), [])
   useEffect(() => {
@@ -138,13 +162,23 @@ export const ChallengeShareModal: React.FC<{
     })
   const copy = async () => {
     tracked('copy')
+    let ok = false
     try {
       await navigator.clipboard.writeText(full)
+      ok = true
+    } catch {
+      ok = copyByCommand(full)
+    }
+    if (ok) {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1800)
-    } catch {
-      window.prompt('Copy this', full)
+      return
     }
+    setManual(true)
+    const range = document.createRange()
+    if (box.current) range.selectNodeContents(box.current)
+    window.getSelection()?.removeAllRanges()
+    window.getSelection()?.addRange(range)
   }
   const share = () => {
     tracked('native')
@@ -167,7 +201,9 @@ export const ChallengeShareModal: React.FC<{
   const secondary =
     'flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/15 px-3 py-2 text-sm text-white/85 transition hover:border-white/30 hover:text-white'
 
-  return (
+  // In the page's body, over the whole window: on mobile the play page puts
+  // it in a blurred card, which would otherwise trap and clip it.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
       <button
         type="button"
@@ -204,7 +240,10 @@ export const ChallengeShareModal: React.FC<{
           </div>
         ) : null}
 
-        <div className="whitespace-pre-wrap rounded-lg bg-white/[0.05] p-3 text-[15px] leading-relaxed text-white/90">
+        <div
+          ref={box}
+          className="select-text whitespace-pre-wrap break-words rounded-lg bg-white/[0.05] p-3 text-[15px] leading-relaxed text-white/90"
+        >
           {message}
           {'\n'}
           <span className="text-[#fe7f6d]">{url}</span>
@@ -220,6 +259,12 @@ export const ChallengeShareModal: React.FC<{
           </span>
           {copied ? 'Copied' : 'Copy'}
         </button>
+        {manual ? (
+          <p className="-mt-2 text-center text-sm text-white/60">
+            Your browser blocked copying. The text is selected, so copy it from
+            there.
+          </p>
+        ) : null}
         <div className="flex gap-2">
           {canShare ? (
             <button type="button" onClick={share} className={secondary}>
@@ -249,6 +294,7 @@ export const ChallengeShareModal: React.FC<{
           </a>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
