@@ -464,10 +464,10 @@ function OraclePageGame() {
   const { plies, next } = data
 
   // A finished game's summary stays up while a moment picked from it is on
-  // the board (the position after the move); any other move brings the move
-  // panel back.
+  // the board (the position he played the move in); any other move brings
+  // the move panel back.
   const [storyAt, setStoryAt] = useState<number | null>(null)
-  const pinned = storyAt !== null && shown === storyAt
+  const pinned = storyAt !== null && shown === storyAt - 1
   const story: Story | null =
     next.over && (isLive || pinned)
       ? {
@@ -475,7 +475,7 @@ function OraclePageGame() {
           onPick: (i) => {
             const off = pinned && i === storyAt
             setStoryAt(off ? null : i)
-            go(off ? LIVE : i)
+            go(off ? LIVE : i - 1)
           },
         }
       : null
@@ -2397,8 +2397,11 @@ const resultText = (result: string, white: PlayerId, black: PlayerId) =>
  * the moves it least expected, where its win chances swung, the most dangerous
  * positions and the longest thinks. A move opens it on the board.
  */
+/** Blunder risk in the summary: a neutral ink, not a player's colour. */
+const RISK_INK = '#cfc9c4'
+
 /** How often a predictor's first choice was the move played, as a bar. */
-const CalledBar: React.FC<{
+const PredictedBar: React.FC<{
   label: string
   color: string
   n: number
@@ -2428,8 +2431,9 @@ interface Story {
 
 /**
  * The game at a glance: each player's winning chances by Maia, White's up
- * and Black's down, with the key moments on the curve (pick one to see it on
- * the board) and, from the research feed, where a blunder was likeliest.
+ * and Black's down, with the key moments on the curve and, from the research
+ * feed, each position's blunder risk. Point at a move to read it; pick one
+ * (or a moment) to see it on the board.
  */
 const GlanceChart: React.FC<{
   moments: { ply: LivePly }[]
@@ -2437,6 +2441,7 @@ const GlanceChart: React.FC<{
 }> = ({ moments, story }) => {
   const { plies, white, black } = useWch()
   const [ref, { width: w }] = useElementSize<HTMLDivElement>()
+  const [hover, setHover] = useState<number | null>(null)
   const n = Math.max(plies.length, 2)
   const known = plies.filter((p) => p.bar)
   const risks = plies.some((p) => p.risk != null)
@@ -2450,18 +2455,25 @@ const GlanceChart: React.FC<{
   })
   const chance = (i: number) => smooth.get(i)
 
-  const H = 96
+  const H = 104
+  // The blunder-risk chart under it: a label row, then bars RH high.
+  const RH = 40
+  const RISK = risks ? 20 + RH + 2 : 0
   const half = H / 2
   const top = Math.max(
     0.2,
     ...[...smooth.values()].map((b) => Math.max(b.W, b.B)),
   )
-  // Round the scale up to a tenth, so its label is a round number.
+  // Round the scale up to a tenth, so its labels are round numbers.
   const scale = Math.ceil(top * 10) / 10
+  const step = scale > 0.5 ? 0.2 : 0.1
+  const levels: number[] = []
+  for (let v = step; v <= scale + 1e-9; v += step) levels.push(v)
+  // The y-axis labels sit at the right, past the end of the plot.
   const L = 4
-  const R = 4
+  const R = 30
   const x = (i: number) => L + ((w - L - R) * i) / (n - 1)
-  const y = (v: number) => half - (v / scale) * (half - 4)
+  const y = (v: number) => half - (v / scale) * (half - 5)
   const area = (side: 'W' | 'B') => {
     const sign = side === 'W' ? 1 : -1
     const pts = known.map(
@@ -2471,16 +2483,87 @@ const GlanceChart: React.FC<{
       known[known.length - 1].index,
     )},${half}Z`
   }
-  const maxRisk = Math.max(0.05, ...plies.map((p) => p.risk ?? 0))
+  // Its scale, rounded up to 5%.
+  const riskTop =
+    Math.ceil(Math.max(0.05, ...plies.map((p) => p.risk ?? 0)) * 20) / 20
+  const rBase = H + 20 + RH
+  const ry = (v: number) => rBase - (v / riskTop) * RH
   const cell = (w - L - R) / (n - 1)
+  const bar = Math.max(1, cell * 0.7)
   const at = story.at
   const ticks = []
   for (let m = 10; m * 2 - 2 < n; m += 10) ticks.push(m)
 
+  // The move under the pointer, or the one picked.
+  const indexAt = (e: React.MouseEvent<SVGRectElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const i = Math.round(((e.clientX - r.left - L) / (w - L - R)) * (n - 1))
+    return Math.max(0, Math.min(plies.length - 1, i))
+  }
+  const shown = hover ?? at
+  const sp = shown !== null ? plies[shown] : null
+  const sb = shown !== null ? chance(shown) : undefined
+  // Labels at the line go to its right, or its left near the axis.
+  const flip = shown !== null && x(shown) > (w - R) * 0.75
+  const lx = shown !== null ? x(shown) + (flip ? -6 : 6) : 0
+  const anchor = flip ? 'end' : 'start'
+  const halo = {
+    stroke: '#1c1a19',
+    strokeWidth: 3,
+    paintOrder: 'stroke' as const,
+  }
+  const axis = (yy: number, label: string) => (
+    <g key={`${label}-${yy}`}>
+      <line
+        x1={L}
+        x2={w - R + 4}
+        y1={yy}
+        y2={yy}
+        stroke="rgba(255,255,255,0.1)"
+        strokeDasharray="2 3"
+      />
+      <text
+        x={w - 2}
+        y={yy + 3}
+        fontSize={9}
+        textAnchor="end"
+        fill="rgba(255,255,255,0.4)"
+      >
+        {label}
+      </text>
+    </g>
+  )
+
   return (
     <div ref={ref} className="mt-4 select-none">
+      <p className="mb-1 flex h-4 items-baseline justify-between gap-2 text-xs">
+        {sp ? (
+          <>
+            <span className="min-w-0 truncate">
+              <b className="font-semibold text-white">
+                {moveNo(sp.moveNumber, sp.color)}
+                {sp.san}
+              </b>{' '}
+              <span style={{ color: PLAYERS[sp.mover].color }}>
+                {surname(sp.mover)}
+              </span>
+            </span>
+            {sp.risk != null ? (
+              <span className="shrink-0 text-white/60">
+                Blunder risk{' '}
+                <b className="font-semibold text-white">{riskPct(sp.risk)}</b>
+              </span>
+            ) : null}
+          </>
+        ) : (
+          <span className="text-white/40">
+            Point at or tap a move to read it
+          </span>
+        )}
+      </p>
       {w > 0 ? (
-        <svg width={w} height={H + (risks ? 12 : 0) + 14} className="block">
+        <svg width={w} height={H + RISK + 14} className="block">
+          {levels.flatMap((v) => [axis(y(v), pct(v)), axis(y(-v), pct(v))])}
           <text
             x={L}
             y={10}
@@ -2499,67 +2582,109 @@ const GlanceChart: React.FC<{
           >
             {surname(black)}&apos;s winning chances
           </text>
-          <text
-            x={w - R}
-            y={10}
-            fontSize={9}
-            textAnchor="end"
-            fill="rgba(255,255,255,0.35)"
-          >
-            {pct(scale)}
-          </text>
           <path d={area('W')} fill={PLAYERS[white].color} fillOpacity={0.45} />
           <path d={area('B')} fill={PLAYERS[black].color} fillOpacity={0.45} />
           <line
             x1={L}
-            x2={w - R}
+            x2={w - R + 4}
             y1={half}
             y2={half}
-            stroke="rgba(255,255,255,0.25)"
+            stroke="rgba(255,255,255,0.3)"
           />
+          <text
+            x={w - 2}
+            y={half + 3}
+            fontSize={9}
+            textAnchor="end"
+            fill="rgba(255,255,255,0.4)"
+          >
+            0
+          </text>
+          {risks ? (
+            <>
+              <text
+                x={L}
+                y={H + 14}
+                fontSize={10}
+                fontWeight={600}
+                fill={RISK_INK}
+              >
+                Blunder risk
+              </text>
+              {[riskTop, riskTop / 2].map((v) => axis(ry(v), pct(v)))}
+              <line
+                x1={L}
+                x2={w - R + 4}
+                y1={rBase}
+                y2={rBase}
+                stroke="rgba(255,255,255,0.3)"
+              />
+              <text
+                x={w - 2}
+                y={rBase + 3}
+                fontSize={9}
+                textAnchor="end"
+                fill="rgba(255,255,255,0.4)"
+              >
+                0
+              </text>
+              {plies.map((p) =>
+                p.risk != null ? (
+                  <rect
+                    key={p.index}
+                    x={x(p.index) - bar / 2}
+                    y={ry(p.risk)}
+                    width={bar}
+                    height={rBase - ry(p.risk)}
+                    fill={RISK_INK}
+                    fillOpacity={shown === null || shown === p.index ? 1 : 0.6}
+                  />
+                ) : null,
+              )}
+            </>
+          ) : null}
+          {ticks.map((m) => (
+            <text
+              key={m}
+              x={x(m * 2 - 2)}
+              y={H + RISK + 11}
+              fontSize={9}
+              textAnchor="middle"
+              fill="rgba(255,255,255,0.4)"
+            >
+              {m}
+            </text>
+          ))}
+          {hover !== null && hover !== at ? (
+            <line
+              x1={x(hover)}
+              x2={x(hover)}
+              y1={0}
+              y2={H + RISK}
+              stroke="rgba(255,255,255,0.35)"
+            />
+          ) : null}
           {at !== null ? (
             <line
               x1={x(at)}
               x2={x(at)}
               y1={0}
-              y2={H + (risks ? 12 : 0)}
-              stroke="rgba(255,255,255,0.6)"
-              strokeDasharray="2 2"
+              y2={H + RISK}
+              stroke="rgba(255,255,255,0.75)"
             />
           ) : null}
-          {risks
-            ? plies.map((p) =>
-                p.risk != null ? (
-                  <rect
-                    key={p.index}
-                    x={x(p.index) - cell / 2}
-                    y={H + 3}
-                    width={Math.max(1, cell)}
-                    height={7}
-                    fill="#fdae61"
-                    fillOpacity={Math.min(1, Math.sqrt(p.risk / maxRisk))}
-                  >
-                    <title>
-                      {`${moveNo(p.moveNumber, p.color)}${p.san}: ${riskPct(
-                        p.risk,
-                      )} chance of a blunder`}
-                    </title>
-                  </rect>
-                ) : null,
-              )
-            : null}
-          {ticks.map((m) => (
-            <text
-              key={m}
-              x={x(m * 2 - 2)}
-              y={H + (risks ? 12 : 0) + 11}
-              fontSize={9}
-              textAnchor="middle"
-              fill="rgba(255,255,255,0.35)"
-            >
-              {m}
-            </text>
-          ))}
+          {/* Pointing and picking anywhere on the charts. */}
+          <rect
+            x={0}
+            y={0}
+            width={w}
+            height={H + RISK}
+            fill="transparent"
+            className="cursor-pointer"
+            onMouseMove={(e) => setHover(indexAt(e))}
+            onMouseLeave={() => setHover(null)}
+            onClick={(e) => story.onPick(indexAt(e))}
+          />
           {moments.map(({ ply: p }) => {
             const b = chance(p.index)
             const v = b ? (p.color === 'white' ? b.W : -b.B) : 0
@@ -2569,8 +2694,8 @@ const GlanceChart: React.FC<{
                 key={p.index}
                 className="cursor-pointer"
                 onClick={() => story.onPick(p.index)}
+                onMouseEnter={() => setHover(p.index)}
               >
-                <title>{`${moveNo(p.moveNumber, p.color)}${p.san}`}</title>
                 <circle cx={x(p.index)} cy={y(v)} r={9} fill="transparent" />
                 <circle
                   cx={x(p.index)}
@@ -2583,16 +2708,65 @@ const GlanceChart: React.FC<{
               </g>
             )
           })}
+          {/* The chances (and risk) at the move on show, by its line. */}
+          {shown !== null && sb ? (
+            <g pointerEvents="none" fontSize={11} fontWeight={700}>
+              <circle
+                cx={x(shown)}
+                cy={y(sb.W)}
+                r={3}
+                fill="#fff"
+                stroke={PLAYERS[white].color}
+                strokeWidth={2}
+              />
+              <circle
+                cx={x(shown)}
+                cy={y(-sb.B)}
+                r={3}
+                fill="#fff"
+                stroke={PLAYERS[black].color}
+                strokeWidth={2}
+              />
+              <text
+                x={lx}
+                y={Math.max(20, y(sb.W) - 4)}
+                textAnchor={anchor}
+                fill={PLAYERS[white].color}
+                {...halo}
+              >
+                {pct(sb.W)}
+              </text>
+              <text
+                x={lx}
+                y={Math.min(H - 14, y(-sb.B) + 13)}
+                textAnchor={anchor}
+                fill={PLAYERS[black].color}
+                {...halo}
+              >
+                {pct(sb.B)}
+              </text>
+            </g>
+          ) : null}
+          {shown !== null && sp?.risk != null ? (
+            <text
+              x={lx}
+              y={Math.max(H + 28, ry(sp.risk) - 3)}
+              textAnchor={anchor}
+              fontSize={11}
+              fontWeight={700}
+              fill={RISK_INK}
+              pointerEvents="none"
+              {...halo}
+            >
+              {riskPct(sp.risk)}
+            </text>
+          ) : null}
         </svg>
       ) : null}
-      <p className="mt-0.5 flex justify-between text-[10px] text-white/40">
-        <span>By Maia, move by move</span>
-        {risks ? (
-          <span className="flex items-center gap-1">
-            <span className="inline-block h-2 w-2 rounded-sm bg-[#fdae61]" />
-            Blunder risk
-          </span>
-        ) : null}
+      <p className="mt-0.5 text-[10px] text-white/40">
+        Winning chances by Maia
+        {risks ? ", blunder risk by each player's own model" : ''}, move by
+        move.
       </p>
     </div>
   )
@@ -2633,7 +2807,7 @@ const GameStory: React.FC<{
         return {
           tag: 'Surprise',
           color: MAIA,
-          hint: 'One of the moves his Maia gave the least chance',
+          hint: "One of the moves the player's Maia gave the least chance",
           text: `Maia gave it ${pct(m.p)}, its #${m.rank} choice`,
         }
       case 'swing':
@@ -2646,8 +2820,8 @@ const GameStory: React.FC<{
       case 'danger':
         return {
           tag: 'Danger',
-          color: '#fdae61',
-          hint: 'One of the positions where a blunder was likeliest, from his own model',
+          color: RISK_INK,
+          hint: "One of the positions where a blunder was likeliest, from the player's own model",
           text: `${riskPct(m.risk)} chance of a blunder, ${
             p.mark ? 'and he slipped' : 'and he held'
           }`,
@@ -2656,7 +2830,7 @@ const GameStory: React.FC<{
         return {
           tag: 'Long think',
           color: 'rgba(255,255,255,0.6)',
-          hint: 'One of the moves he spent the most time on',
+          hint: 'One of the moves the players spent the most time on',
           text: `${Math.round(m.seconds / 60)} minutes on it`,
         }
     }
@@ -2695,7 +2869,7 @@ const GameStory: React.FC<{
       ) : null}
 
       <h3 className="text-sm font-semibold text-white/85">
-        Who called his moves
+        Who predicted their moves
       </h3>
       <div className="mt-1.5 grid grid-cols-2 gap-2">
         {(['white', 'black'] as const).map((side) => {
@@ -2716,14 +2890,14 @@ const GameStory: React.FC<{
               </p>
               {x.moves ? (
                 <>
-                  <CalledBar
+                  <PredictedBar
                     label={maiaOf(id)}
                     color={MAIA}
                     n={x.maiaTop}
                     of={x.moves}
                   />
                   {x.sfMoves ? (
-                    <CalledBar
+                    <PredictedBar
                       label="Stockfish"
                       color={ENGINE}
                       n={x.sfTop}
