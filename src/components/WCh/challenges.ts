@@ -55,6 +55,14 @@ export const WCH_CHALLENGES: Challenge[] = [
     setup:
       'After 19. Bf3, Gukesh has his best winning chances since the opening, although Stockfish calls it equal. Can you hold it against a Maia level of your choice?',
   },
+  {
+    round: 5,
+    plies: 64,
+    you: 'sindarov',
+    title: 'Sindarov has a winning endgame. Can you convert it?',
+    setup:
+      'Gukesh blundered with 31...Qd2 in a level position, and after 32...Rxd2 the queens are off. Material is even, but Stockfish gives White +4 and Maia gives Sindarov 83%. Can you finish it off against a Maia level of your choice?',
+  },
 ]
 
 export interface ChallengePosition {
