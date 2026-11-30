@@ -63,6 +63,14 @@ export const WCH_CHALLENGES: Challenge[] = [
     setup:
       'Gukesh blundered with 31...Qd2 in a level position, and after 32...Rxd2 the queens are off. Material is even, but Stockfish gives White +4 and Maia gives Sindarov 83%. Can you finish it off against a Maia level of your choice?',
   },
+  {
+    round: 6,
+    plies: 45,
+    you: 'sindarov',
+    title: 'Can you break through like Sindarov?',
+    setup:
+      'Gukesh has just played 23.Qg4?? and Black is objectively winning. Can you break through against a Maia level of your choice?',
+  },
 ]
 
 export interface ChallengePosition {
