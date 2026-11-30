@@ -113,8 +113,9 @@ const Named: React.FC<{ text: string }> = ({ text }) => (
 )
 
 /**
- * How everyone did, at every Maia level together, in a line: only once the
- * results are out (the API holds them back until enough games are in).
+ * How everyone did, at every Maia level together, in a line, once the results
+ * are out (the API holds them back until enough games are in). Until then the
+ * line says when they will be, so every card's button sits at the same height.
  */
 const Everyone: React.FC<{
   stats: PositionStats | null
@@ -122,7 +123,16 @@ const Everyone: React.FC<{
   drawPasses: boolean
 }> = ({ stats, drawPasses }) => {
   const share = stats ? winShare(stats) : null
-  if (!share || !stats) return null
+  if (!share || !stats)
+    return (
+      <p className="text-sm text-white/55">
+        {stats?.reveal_after ? (
+          `Everyone's results after ${stats.reveal_after} games`
+        ) : (
+          <span aria-hidden>&nbsp;</span>
+        )}
+      </p>
+    )
   return (
     <p className="text-sm text-white/55">
       {drawPasses
