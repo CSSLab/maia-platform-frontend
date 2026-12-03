@@ -1,10 +1,13 @@
 import { Chess } from 'chess.ts'
 import { GameTree } from 'src/types'
 import {
+  formatPgnClock,
   formatPgnDate,
   gameTreeToPgn,
   graftVariations,
   hasVariations,
+  mainlineClocks,
+  pgnClocks,
   parsePgnWithVariations,
   pgnNameOr,
   pgnPlayerName,
@@ -233,5 +236,95 @@ describe('pgnNameOr and playerLabel', () => {
     expect(playerLabel('?', 'black', 'custom')).toBe('Black')
     expect(playerLabel('?', 'black')).toBe('Black')
     expect(playerLabel('None', 'white', 'play')).toBe('Guest')
+  })
+})
+
+describe('mainlineClocks', () => {
+  // 1. e4 e5 2. Nf3 Nc6, each move taking the time given (ms).
+  const timedTree = (times: number[]) => {
+    const tree = new GameTree(START)
+    tree.addMovesToMainLine(['e2e4', 'e7e5', 'g1f3', 'b8c6'], times)
+    return tree
+  }
+
+  it('charges each move after the first two and adds the increment', () => {
+    const tree = timedTree([5000, 7000, 12000, 3000])
+    const clocks = mainlineClocks(tree, '180+2')!
+    expect(
+      tree
+        .getMainLine()
+        .slice(1)
+        .map((node) => clocks.get(node)),
+    ).toEqual([180000, 180000, 170000, 179000])
+  })
+
+  it('has no clocks in a game without them', () => {
+    expect(mainlineClocks(timedTree([1, 1, 1, 1]), '-')).toBeUndefined()
+    expect(mainlineClocks(timedTree([1, 1, 1, 1]), undefined)).toBeUndefined()
+  })
+
+  it('writes them as %clk comments after each main-line move', () => {
+    const tree = timedTree([5000, 7000, 12000, 3000])
+    const pgn = gameTreeToPgn(
+      tree,
+      { Result: '*' },
+      mainlineClocks(tree, '180+2'),
+    )
+    expect(movetextOf(pgn)).toBe(
+      '1. e4 { [%clk 0:03:00] } 1... e5 { [%clk 0:03:00] } ' +
+        '2. Nf3 { [%clk 0:02:50] } 2... Nc6 { [%clk 0:02:59] } *',
+    )
+    // And it reads back as the same game.
+    expect(parsePgnWithVariations(pgn)?.tree.toMoveArray()).toEqual([
+      'e2e4',
+      'e7e5',
+      'g1f3',
+      'b8c6',
+    ])
+  })
+
+  it('formats hours and runs no lower than zero', () => {
+    expect(formatPgnClock(3 * 3600 * 1000 + 61500)).toBe('3:01:01')
+    expect(formatPgnClock(-200)).toBe('0:00:00')
+  })
+})
+
+describe('pgnClocks', () => {
+  const tree = () => {
+    const t = new GameTree(START)
+    t.addMovesToMainLine(['e2e4', 'e7e5', 'g1f3', 'b8c6'])
+    return t
+  }
+  const clocksOf = (t: GameTree, clocks?: Map<unknown, number>) =>
+    t
+      .getMainLine()
+      .slice(1)
+      .map((node) => clocks?.get(node))
+
+  it("reads each move's clock from the PGN's %clk comments", () => {
+    const t = tree()
+    const pgn =
+      '[Event "play Maia Game"]\n\n1. e4 { [%clk 0:03:00] } 1... e5 { [%clk 0:03:00] } ' +
+      '2. Nf3 { [%clk 0:02:50] }\n2... Nc6 { [%clk 0:02:59.5] } *'
+    expect(clocksOf(t, pgnClocks(t, pgn))).toEqual([
+      180000, 180000, 170000, 179500,
+    ])
+  })
+
+  it('stops where the PGN and the tree part ways', () => {
+    const t = tree()
+    const pgn =
+      '1. e4 { [%clk 0:03:00] } 1... c5 { [%clk 0:03:00] } 2. Nf3 { [%clk 0:02:50] } *'
+    expect(clocksOf(t, pgnClocks(t, pgn))).toEqual([
+      180000,
+      undefined,
+      undefined,
+      undefined,
+    ])
+  })
+
+  it('has none without a PGN or without clocks in it', () => {
+    expect(pgnClocks(tree(), undefined)).toBeUndefined()
+    expect(pgnClocks(tree(), '1. e4 e5 2. Nf3 Nc6 *')).toBeUndefined()
   })
 })

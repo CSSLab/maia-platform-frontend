@@ -61,6 +61,7 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
     setPremove,
     clearPremove,
     premoveResetKey,
+    practice,
   } = useContext(PlayControllerContext)
 
   const { user } = useContext(AuthContext)
@@ -200,6 +201,9 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
       ? gameStart.rating
       : undefined
   const pgnDetails = {
+    // A practice game's clocks can't be rebuilt from its move times: a
+    // takeback keeps the time used, and added time isn't kept move by move.
+    withClocks: !practice,
     date: gameStart?.gameId === game.id ? gameStart.date : undefined,
     timeControl: pgnTimeControl(timeControl),
     whiteElo:

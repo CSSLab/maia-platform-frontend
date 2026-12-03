@@ -32,6 +32,7 @@ export interface IPlayControllerContext extends BaseTreeControllerContext {
   setPremove: ReturnType<typeof usePlayController>['setPremove']
   clearPremove: ReturnType<typeof usePlayController>['clearPremove']
   premoveResetKey: ReturnType<typeof usePlayController>['premoveResetKey']
+  practice?: ReturnType<typeof usePlayController>['practice']
 }
 
 const fn = () => {

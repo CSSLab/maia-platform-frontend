@@ -32,7 +32,10 @@ export interface AnalyzedGame extends BaseGame {
   createdAt?: number | null
   /** When it ended; only stored games that finished since the backend kept it. */
   endedAt?: number | null
-  /** Source PGN as imported (Lichess games), with [%clk] comments if any. */
+  /**
+   * Source PGN, with [%clk] comments if any: a Lichess game's as imported, a
+   * stored game's as the backend built it.
+   */
   pgn?: string
 }
 

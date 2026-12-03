@@ -5,7 +5,7 @@ import { useContext, useEffect, useState } from 'react'
 
 import { PlayedGame, AnalyzedGame, GameTree, GameNode } from 'src/types'
 import { TreeControllerContext } from 'src/contexts'
-import { gameTreeToPgn } from 'src/lib/pgn'
+import { gameTreeToPgn, mainlineClocks, pgnClocks } from 'src/lib/pgn'
 
 // What the PGN's headers say of the game when it's known.
 interface GameDetails {
@@ -15,6 +15,8 @@ interface GameDetails {
   timeControl?: string
   whiteElo?: number
   blackElo?: number
+  /** A game played here: each move's clock, from the time it took. */
+  withClocks?: boolean
 }
 
 interface AnalysisProps extends GameDetails {
@@ -58,6 +60,7 @@ export const ExportGame: React.FC<Props> = (props) => {
     timeControl,
     whiteElo,
     blackElo,
+    withClocks,
   } = props
   const [fen, setFen] = useState('')
   const [pgn, setPgn] = useState('')
@@ -88,19 +91,31 @@ export const ExportGame: React.FC<Props> = (props) => {
       elo && Number.isFinite(elo) && elo > 0 ? Math.round(elo) : undefined
 
     setPgn(
-      gameTreeToPgn(gameTree, {
-        Event: event,
-        Site: 'https://maiachess.com/',
-        Date: date,
-        White: whitePlayer,
-        Black: blackPlayer,
-        Result: game.termination?.result,
-        ID: game.id,
-        WhiteElo: positiveElo(whiteElo),
-        BlackElo: positiveElo(blackElo),
-        TimeControl: timeControl,
-        Termination: game.termination?.condition,
-      }),
+      gameTreeToPgn(
+        gameTree,
+        {
+          Event: event,
+          Site: 'https://maiachess.com/',
+          Date: date,
+          White: whitePlayer,
+          Black: blackPlayer,
+          Result: game.termination?.result,
+          ID: game.id,
+          WhiteElo: positiveElo(whiteElo),
+          BlackElo: positiveElo(blackElo),
+          TimeControl: timeControl,
+          Termination: game.termination?.condition,
+        },
+        // A game played here: each move's clock, from the time it took; a
+        // game opened for analysis: the clocks in the PGN it came with.
+        type === 'play'
+          ? withClocks
+            ? mainlineClocks(gameTree, timeControl)
+            : undefined
+          : type === 'analysis'
+            ? pgnClocks(gameTree, (game as AnalyzedGame).pgn)
+            : undefined,
+      ),
     )
     setFen(currentNode.fen)
   }, [
@@ -116,6 +131,7 @@ export const ExportGame: React.FC<Props> = (props) => {
     timeControl,
     whiteElo,
     blackElo,
+    withClocks,
   ])
 
   const copy = (content: string) => {

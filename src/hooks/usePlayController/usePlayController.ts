@@ -275,6 +275,19 @@ export const usePlayController = (
     [],
   )
 
+  // The time the server's clock charged each move (its move_times), in place
+  // of the time the board first gave it: the player's move as this page
+  // timed it, and Maia's as its delay.
+  const syncMoveTimes = useCallback(
+    (times: number[]) => {
+      const mainLine = gameTree.getMainLine()
+      for (let i = 1; i < mainLine.length && i <= times.length; i++) {
+        mainLine[i].time = times[i - 1]
+      }
+    },
+    [gameTree],
+  )
+
   const addMoveWithTime = useCallback(
     (moveUci: string, moveTime: number) => {
       const lastNode = gameTree.getLastMainlineNode()
@@ -379,6 +392,7 @@ export const usePlayController = (
     setOrientation: controller.setOrientation,
 
     addMoveWithTime,
+    syncMoveTimes,
     setServerTermination,
     syncClocks,
     clockExpired,

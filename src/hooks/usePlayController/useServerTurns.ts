@@ -202,6 +202,7 @@ export const useServerTurns = (options: Options) => {
     let moveTimeout: ReturnType<typeof setTimeout> | undefined
 
     const settle = (afterMaia: Chess | null) => {
+      controller.syncMoveTimes(game.move_times)
       const clocks = serverClocks(game)
       if (clocks) {
         controller.syncClocks(clocks.white, clocks.black, clocks.running)
@@ -263,6 +264,7 @@ export const useServerTurns = (options: Options) => {
             skipped.ply === shownPly &&
             plyRef.current === shownPly
           ) {
+            controller.syncMoveTimes(skipped.move_times)
             controller.syncClocks(clocks.white, clocks.black, clocks.running)
           }
         })
