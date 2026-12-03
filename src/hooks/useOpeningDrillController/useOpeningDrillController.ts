@@ -28,9 +28,12 @@ import {
 import { useSound } from 'src/hooks/useSound'
 import {
   trackDrillCompleted,
+  trackDrillRetried,
+  trackDrillReviewSkipped,
   trackDrillSessionEnded,
   trackDrillSessionStarted,
 } from 'src/lib/analytics'
+import { shuffledDrillOrder } from 'src/lib/drillOrder'
 import { MAIA_MODELS } from 'src/constants/common'
 import { DeepAnalysisProgress, MaiaEvaluation } from 'src/types/analysis'
 import { StockfishEngineContext, MaiaEngineContext } from 'src/contexts'
@@ -343,7 +346,16 @@ export const useOpeningDrillController = (
   )
   const baseSelectionsRef = useRef<OpeningSelection[]>(expandedSelections)
   const [initialCycleComplete, setInitialCycleComplete] = useState(false)
-  const [initialDrillPointer, setInitialDrillPointer] = useState(-1)
+  // The drills still to come in this round (indices into the queue), in the
+  // order they'll be played, and the last one handed out.
+  const drillOrderRef = useRef<number[]>([])
+  const lastDrillIndexRef = useRef<number | undefined>(undefined)
+  // The drill on the board, for work that finishes after it may have been
+  // left (a review, retried or skipped meanwhile).
+  const currentDrillIdRef = useRef<string | null>(null)
+  // Drills already sent to the backend's log, so a review asked for later
+  // doesn't send one again.
+  const loggedDrillIdsRef = useRef<Set<string>>(new Set())
 
   const [showPerformanceModal, setShowPerformanceModal] = useState(false)
   const [currentPerformanceData, setCurrentPerformanceData] =
@@ -390,35 +402,48 @@ export const useOpeningDrillController = (
     [],
   )
 
-  const assignNextDrill = useCallback(() => {
-    const selections = baseSelectionsRef.current
+  // The next drill in the queue's shuffled order: each drill once before any
+  // comes again (src/lib/drillOrder.ts).
+  const takeNextDrillIndex = useCallback((): number | null => {
+    const count = baseSelectionsRef.current.length
+    if (!count) return null
+    if (!drillOrderRef.current.length) {
+      if (lastDrillIndexRef.current !== undefined) {
+        setInitialCycleComplete(true)
+      }
+      drillOrderRef.current = shuffledDrillOrder(
+        count,
+        lastDrillIndexRef.current,
+      )
+    }
+    const index = drillOrderRef.current.shift() as number
+    lastDrillIndexRef.current = index
+    return index
+  }, [])
 
-    if (!selections.length) {
+  // Starts the drills from a new shuffled order.
+  const restartDrillOrder = useCallback(() => {
+    drillOrderRef.current = []
+    lastDrillIndexRef.current = undefined
+  }, [])
+
+  const assignNextDrill = useCallback(() => {
+    const index = takeNextDrillIndex()
+    if (index === null) {
       setCurrentDrill(null)
       setCurrentDrillNumber(0)
-      setInitialDrillPointer(-1)
       return null
     }
 
-    if (!initialCycleComplete && initialDrillPointer < selections.length - 1) {
-      const nextIndex = initialDrillPointer + 1
-      const instance = createDrillInstance(selections[nextIndex])
-      setCurrentDrill(instance)
-      setInitialDrillPointer(nextIndex)
-      setCurrentDrillNumber((prev) => (prev <= 0 ? 1 : prev + 1))
-      return instance
-    }
-
-    if (!initialCycleComplete) {
-      setInitialCycleComplete(true)
-    }
-
-    const randomIndex = Math.floor(Math.random() * selections.length)
-    const instance = createDrillInstance(selections[randomIndex])
+    const instance = createDrillInstance(baseSelectionsRef.current[index])
     setCurrentDrill(instance)
-    setCurrentDrillNumber((prev) => prev + 1)
+    setCurrentDrillNumber((prev) => (prev <= 0 ? 1 : prev + 1))
     return instance
-  }, [createDrillInstance, initialCycleComplete, initialDrillPointer])
+  }, [createDrillInstance, takeNextDrillIndex])
+
+  useEffect(() => {
+    currentDrillIdRef.current = currentDrill?.id ?? null
+  }, [currentDrill])
 
   useEffect(() => {
     if (!MAIA_MODELS.includes(currentMaiaModel)) {
@@ -470,6 +495,7 @@ export const useOpeningDrillController = (
   useEffect(() => {
     baseSelectionsRef.current = expandedSelections
     attemptCountersRef.current = {}
+    restartDrillOrder()
     bgCancelledRef.current = true
     bgChainRef.current = Promise.resolve()
     bgAnalyzedFensRef.current = new Set()
@@ -477,7 +503,6 @@ export const useOpeningDrillController = (
     stockfish.stopEvaluation()
     setCompletedDrills([])
     setInitialCycleComplete(false)
-    setInitialDrillPointer(-1)
     setCurrentDrillNumber(0)
     setShowPerformanceModal(false)
     setCurrentPerformanceData(null)
@@ -493,13 +518,19 @@ export const useOpeningDrillController = (
       return
     }
 
-    const firstSelection = createDrillInstance(expandedSelections[0])
+    const firstIndex = takeNextDrillIndex() ?? 0
+    const firstSelection = createDrillInstance(expandedSelections[firstIndex])
     setCurrentDrill(firstSelection)
-    setInitialDrillPointer(0)
     setCurrentDrillNumber(1)
     setWaitingForMaiaResponse(false)
     setContinueAnalyzingMode(false)
-  }, [expandedSelections, createDrillInstance, stockfish])
+  }, [
+    expandedSelections,
+    createDrillInstance,
+    restartDrillOrder,
+    stockfish,
+    takeNextDrillIndex,
+  ])
 
   useEffect(() => {
     if (!currentDrill) {
@@ -1237,8 +1268,13 @@ export const useOpeningDrillController = (
         isAnalyzing: true,
       })
 
+      // Stopped when skipped, or when the drill is retried or left.
+      const stopped = () =>
+        analysisCancellationRef.current ||
+        currentDrillIdRef.current !== drillGame.id
+
       for (let i = 0; i < nodesNeedingAnalysis.length; i++) {
-        if (analysisCancellationRef.current) {
+        if (stopped()) {
           break
         }
 
@@ -1253,14 +1289,14 @@ export const useOpeningDrillController = (
         }))
 
         await ensureMaiaForNode(node)
-        if (analysisCancellationRef.current) {
+        if (stopped()) {
           break
         }
 
         await ensureStockfishForNode(node)
       }
 
-      const wasCancelled = analysisCancellationRef.current
+      const wasCancelled = stopped()
 
       setDrillAnalysisProgress((prev) => ({
         ...prev,
@@ -1281,6 +1317,9 @@ export const useOpeningDrillController = (
     ],
   )
 
+  // Skips the review: the drill is over, and its moves are on the board to
+  // look through, with Review (the analysis, when wanted after all), Retry
+  // and Next Drill.
   const cancelDrillAnalysis = useCallback(() => {
     analysisCancellationRef.current = true
     stockfish.stopEvaluation()
@@ -1290,7 +1329,17 @@ export const useOpeningDrillController = (
       isCancelled: true,
     }))
     setIsAnalyzingDrill(false)
-  }, [setIsAnalyzingDrill, stockfish])
+    setIsAwaitingExtensionDecision(false)
+    setWaitingForMaiaResponse(false)
+    setAnalysisEnabled(true)
+    setContinueAnalyzingMode(true)
+    if (currentDrillGame) {
+      trackDrillReviewSkipped(
+        currentDrillGame.selection.opening.name,
+        currentDrillGame.playerMoveCount,
+      )
+    }
+  }, [currentDrillGame, setIsAnalyzingDrill, stockfish])
 
   const persistCompletedDrill = useCallback((drill: CompletedDrill) => {
     setCompletedDrills((prev) => {
@@ -1348,18 +1397,23 @@ export const useOpeningDrillController = (
         ? getDrillEndReasonMessage(resolvedReason, drillGame)
         : null
 
-      try {
-        await logOpeningDrill({
-          opening_fen: drillGame.selection.variation
-            ? drillGame.selection.variation.fen
-            : drillGame.selection.opening.fen,
-          side_played: drillGame.selection.playerColor,
-          opponent: drillGame.selection.maiaVersion,
-          num_moves: drillGame.moves.length,
-          moves_played_uci: drillGame.moves,
-        })
-      } catch (error) {
-        console.error('Failed to log opening drill:', error)
+      // Sent once: a review asked for after a skipped one doesn't send it
+      // again.
+      if (!loggedDrillIdsRef.current.has(drillGame.id)) {
+        loggedDrillIdsRef.current.add(drillGame.id)
+        try {
+          await logOpeningDrill({
+            opening_fen: drillGame.selection.variation
+              ? drillGame.selection.variation.fen
+              : drillGame.selection.opening.fen,
+            side_played: drillGame.selection.playerColor,
+            opponent: drillGame.selection.maiaVersion,
+            num_moves: drillGame.moves.length,
+            moves_played_uci: drillGame.moves,
+          })
+        } catch (error) {
+          console.error('Failed to log opening drill:', error)
+        }
       }
 
       const analysisSuccessful = await ensureDrillAnalysis(drillGame)
@@ -1435,7 +1489,11 @@ export const useOpeningDrillController = (
           drillGame,
           completionReason,
         )
-        if (!enrichedPerformanceData) {
+        // Skipped, or the drill retried or left while it ran.
+        if (
+          !enrichedPerformanceData ||
+          currentDrillIdRef.current !== drillGame.id
+        ) {
           return
         }
         if (session.current) session.current.completed += 1
@@ -1471,32 +1529,25 @@ export const useOpeningDrillController = (
       setIsAnalyzingDrill(true)
       setWaitingForMaiaResponse(false)
       setTimeout(() => {
+        // Retried in the meantime.
+        if (currentDrillIdRef.current !== drillGame.id) return
         completeDrill(drillGame, completionReason)
       }, 1500)
     },
     [completeDrill, resolveDrillEndReason],
   )
 
-  const moveToNextDrill = useCallback(async () => {
+  // Leaves the drill as it is: one whose review was skipped goes on without
+  // it (it was logged when it ended).
+  const leaveCurrentDrill = useCallback(() => {
     if (currentPerformanceData?.drill) {
       persistCompletedDrill(currentPerformanceData.drill)
-    } else if (currentDrillGame) {
-      const completionReason = isAwaitingExtensionDecision
-        ? 'target_moves_reached'
-        : (resolveDrillEndReason(currentDrillGame) ?? undefined)
-
-      if (completionReason) {
-        try {
-          setIsAnalyzingDrill(true)
-          await buildPerformanceData(currentDrillGame, completionReason)
-        } catch (error) {
-          console.error('Error persisting completed drill:', error)
-        } finally {
-          setIsAnalyzingDrill(false)
-        }
-      }
     }
-
+    // A review still running stops (ensureDrillAnalysis checks the drill).
+    currentDrillIdRef.current = null
+    bgCancelledRef.current = true
+    stockfish.stopEvaluation()
+    setIsAnalyzingDrill(false)
     setShowPerformanceModal(false)
     setCurrentPerformanceData(null)
     setContinueAnalyzingMode(false)
@@ -1508,15 +1559,34 @@ export const useOpeningDrillController = (
     analysisCancellationRef.current = false
     setDrillAnalysisProgress(getInitialAnalysisProgress())
     setCurrentDrillGame(null)
+  }, [currentPerformanceData, persistCompletedDrill, stockfish])
+
+  const moveToNextDrill = useCallback(() => {
+    leaveCurrentDrill()
     assignNextDrill()
+  }, [assignNextDrill, leaveCurrentDrill])
+
+  // The same drill again from its start, as a new attempt (its number stays).
+  const retryCurrentDrill = useCallback(() => {
+    if (!currentDrill) return
+    const templateId = currentDrill.id.replace(/__attempt_\d+$/, '')
+    const template = baseSelectionsRef.current.find(
+      (selection) => selection.id === templateId,
+    )
+    if (!template) return
+    trackDrillRetried(
+      currentDrill.opening.name,
+      currentDrillGame?.playerMoveCount ?? 0,
+      !!currentPerformanceData,
+    )
+    leaveCurrentDrill()
+    setCurrentDrill(createDrillInstance(template))
   }, [
-    assignNextDrill,
-    buildPerformanceData,
+    createDrillInstance,
+    currentDrill,
     currentDrillGame,
     currentPerformanceData,
-    isAwaitingExtensionDecision,
-    persistCompletedDrill,
-    resolveDrillEndReason,
+    leaveCurrentDrill,
   ])
 
   // Continue analyzing current drill
@@ -1639,6 +1709,7 @@ export const useOpeningDrillController = (
   // Reset drill to start over
   const resetDrillSession = useCallback(() => {
     attemptCountersRef.current = {}
+    restartDrillOrder()
     bgCancelledRef.current = true
     bgChainRef.current = Promise.resolve()
     bgAnalyzedFensRef.current = new Set()
@@ -1646,7 +1717,6 @@ export const useOpeningDrillController = (
     stockfish.stopEvaluation()
     setCompletedDrills([])
     setInitialCycleComplete(false)
-    setInitialDrillPointer(-1)
     setCurrentDrillNumber(0)
     setCurrentDrill(null)
     setCurrentDrillGame(null)
@@ -1665,11 +1735,13 @@ export const useOpeningDrillController = (
       return
     }
 
-    const firstInstance = createDrillInstance(baseSelectionsRef.current[0])
+    const firstIndex = takeNextDrillIndex() ?? 0
+    const firstInstance = createDrillInstance(
+      baseSelectionsRef.current[firstIndex],
+    )
     setCurrentDrill(firstInstance)
-    setInitialDrillPointer(0)
     setCurrentDrillNumber(1)
-  }, [createDrillInstance, stockfish])
+  }, [createDrillInstance, restartDrillOrder, stockfish, takeNextDrillIndex])
 
   // Make a move for the player
   const makePlayerMove = useCallback(
@@ -2055,43 +2127,6 @@ export const useOpeningDrillController = (
     gameTree,
   ])
 
-  // Reset current drill to starting position
-  const resetCurrentDrill = useCallback(() => {
-    if (!currentDrill) return
-
-    const startingFen =
-      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
-    const gameTree = new GameTree(startingFen)
-
-    const pgn = currentDrill.variation
-      ? currentDrill.variation.pgn
-      : currentDrill.opening.pgn
-    const endNode = parsePgnToTree(pgn, gameTree)
-
-    const resetGame: OpeningDrillGame = {
-      id: currentDrill.id,
-      selection: currentDrill,
-      moves: [],
-      tree: gameTree,
-      currentFen: endNode?.fen || startingFen,
-      toPlay: endNode
-        ? new Chess(endNode.fen).turn() === 'w'
-          ? 'white'
-          : 'black'
-        : 'white',
-      openingEndNode: endNode,
-      playerMoveCount: 0,
-    }
-
-    setCurrentDrillGame(resetGame)
-    setAnalysisEnabled(false)
-    setDrillEndReasonMessage(null)
-    setWaitingForMaiaResponse(false)
-    setContinueAnalyzingMode(false)
-    setIsAwaitingExtensionDecision(false)
-    setIsCurrentDrillExtended(false)
-  }, [currentDrill])
-
   return {
     // Drill state
     currentDrill,
@@ -2124,7 +2159,7 @@ export const useOpeningDrillController = (
 
     // Actions
     makePlayerMove,
-    resetCurrentDrill,
+    retryCurrentDrill,
     completeDrill,
     moveToNextDrill,
     continueAnalyzing,

@@ -39,6 +39,7 @@ interface Props {
   performanceData: DrillPerformanceData
   onContinueAnalyzing: () => void
   onNextDrill: () => void
+  onRetry: () => void
   onReconfigureDrills: () => void
 }
 
@@ -769,6 +770,7 @@ const DesktopLayout: React.FC<{
   performanceData: DrillPerformanceData
   onContinueAnalyzing: () => void
   onNextDrill: () => void
+  onRetry: () => void
   onReconfigureDrills: () => void
   gameTree: GameTree
   openingEndNode: GameNode
@@ -788,6 +790,7 @@ const DesktopLayout: React.FC<{
   performanceData,
   onContinueAnalyzing,
   onNextDrill,
+  onRetry,
   onReconfigureDrills,
   gameTree,
   openingEndNode,
@@ -1065,6 +1068,13 @@ const DesktopLayout: React.FC<{
     <div className="border-t border-glass-border p-4">
       <div className="flex gap-3">
         <button
+          onClick={onRetry}
+          className="flex flex-1 items-center justify-center gap-1 rounded border border-glass-border bg-white/5 py-2 font-medium text-white/90 transition-colors hover:bg-white/10"
+        >
+          <span className="material-symbols-outlined !text-base">replay</span>
+          Retry
+        </button>
+        <button
           onClick={onContinueAnalyzing}
           className="flex-1 rounded bg-human-4 py-2 font-medium text-white transition-colors hover:bg-human-4/80"
         >
@@ -1097,6 +1107,7 @@ const MobileLayout: React.FC<{
   performanceData: DrillPerformanceData
   onContinueAnalyzing: () => void
   onNextDrill: () => void
+  onRetry: () => void
   onReconfigureDrills: () => void
   activeTab: 'replay' | 'analysis' | 'insights'
   setActiveTab: (tab: 'replay' | 'analysis' | 'insights') => void
@@ -1118,6 +1129,7 @@ const MobileLayout: React.FC<{
   performanceData,
   onContinueAnalyzing,
   onNextDrill,
+  onRetry,
   onReconfigureDrills,
   activeTab,
   setActiveTab,
@@ -1287,6 +1299,13 @@ const MobileLayout: React.FC<{
     <div className="border-t border-glass-border p-4">
       <div className="flex gap-3">
         <button
+          onClick={onRetry}
+          className="flex flex-1 items-center justify-center gap-1 rounded border border-glass-border bg-white/5 py-2 font-medium text-white/90 transition-colors hover:bg-white/10"
+        >
+          <span className="material-symbols-outlined !text-base">replay</span>
+          Retry
+        </button>
+        <button
           onClick={onContinueAnalyzing}
           className="flex-1 rounded bg-human-4 py-2 font-medium text-white transition-colors hover:bg-human-4/80"
         >
@@ -1315,6 +1334,7 @@ export const DrillPerformanceModal: React.FC<Props> = ({
   performanceData,
   onContinueAnalyzing,
   onNextDrill,
+  onRetry,
   onReconfigureDrills,
 }) => {
   const { isMobile } = useContext(WindowSizeContext)
@@ -1504,6 +1524,7 @@ export const DrillPerformanceModal: React.FC<Props> = ({
           performanceData={performanceData}
           onContinueAnalyzing={onContinueAnalyzing}
           onNextDrill={onNextDrill}
+          onRetry={onRetry}
           onReconfigureDrills={onReconfigureDrills}
           activeTab={activeTab}
           setActiveTab={setActiveTab}
@@ -1524,6 +1545,7 @@ export const DrillPerformanceModal: React.FC<Props> = ({
           performanceData={performanceData}
           onContinueAnalyzing={onContinueAnalyzing}
           onNextDrill={onNextDrill}
+          onRetry={onRetry}
           onReconfigureDrills={onReconfigureDrills}
           gameTree={gameTree}
           openingEndNode={openingEndNode}
