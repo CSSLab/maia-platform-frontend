@@ -10,7 +10,7 @@ import {
   useState,
 } from 'react'
 
-import { MoveRequestError, startGameWithRetry } from 'src/api/play'
+import { MoveRequestError } from 'src/api/play'
 import { trackGameStartFailed } from 'src/lib/analytics'
 // From 'src/components' itself, not its folders: GameplayInterface takes the
 // components it renders from there, and in development that file must start
@@ -22,7 +22,6 @@ import {
   GameInProgressModal,
   GameplayInterface,
   HandBrainPlayControls,
-  StartGameConfirmModal,
 } from 'src/components'
 import { ModalContext, useTour } from 'src/contexts'
 import { Color, PlayGameConfig, TimeControl } from 'src/types'
@@ -40,8 +39,6 @@ import {
   serverGamePage,
   serverGameStart,
 } from 'src/lib/serverGames'
-import { useServerGames } from 'src/hooks/useServerGames'
-import { useStartConfirmation } from 'src/hooks/useStartConfirmation'
 import { useGameInProgressQuestion } from 'src/hooks/useGameInProgressQuestion'
 import { useQueryBoolean } from 'src/hooks/useQueryBoolean'
 import { UnfinishedGame } from 'src/lib/unfinishedGame'
@@ -174,20 +171,15 @@ const PlayHandBrainPage: NextPage = () => {
     setPlaySetupModalProps({ ...playGameConfig })
   }, [setPlaySetupModalProps, playGameConfig])
 
-  // The game as the server holds it, when it does: started here, or the
-  // player's game in progress, picked up again. Each new state from the
-  // server redraws the board from it.
-  // undefined until the account request has said (see useServerGames).
-  const serverHeld = useServerGames()
-  // Opened by a link, a bookmark or a refresh: start_game resigns the game in
-  // progress, so the visitor is asked before a new game is started.
-  const { mustConfirm, confirm } = useStartConfirmation()
-  const [askingToStart, setAskingToStart] = useState(false)
+  // The game as the server holds it (src/lib/serverGames.ts): started here,
+  // or the player's game in progress, picked up again. Each new state from
+  // the server redraws the board from it; `resumeGame` is its moves and
+  // clocks, to show at once.
   const [serverGame, setServerGame] = useState<ServerGame>()
   const [resumeGame, setResumeGame] = useState<UnfinishedGame>()
   const [serverGameVersion, setServerGameVersion] = useState(0)
-  // A game the server holds: opened for a game while another is in progress,
-  // the visitor is asked which to play.
+  // Opened for a game while another is in progress, the visitor is asked
+  // which to play.
   const inProgressQuestion = useGameInProgressQuestion()
   const hadGame = useRef(false)
 
@@ -206,8 +198,6 @@ const PlayHandBrainPage: NextPage = () => {
       return
     }
 
-    // No game is started until it is known who runs this player's games.
-    if (serverHeld === undefined) return
     if (id) hadGame.current = true
 
     let canceled = false
@@ -219,9 +209,9 @@ const PlayHandBrainPage: NextPage = () => {
       return config
     }
 
-    // The address has a game the server holds but this page doesn't have its
-    // state (back or forward in the browser): ask for it.
-    if (serverHeld && typeof id === 'string' && serverGame?.game_id !== id) {
+    // The address has a game but this page doesn't have its state (back or
+    // forward in the browser): ask the server for it.
+    if (typeof id === 'string' && serverGame?.game_id !== id) {
       fetchServerGame(id)
         .then((game) => {
           if (!canceled) takeServerGame(game)
@@ -232,7 +222,7 @@ const PlayHandBrainPage: NextPage = () => {
       }
     }
 
-    // A game the server holds is created there. If the player already has a
+    // The game is created on the server. If the player already has a
     // game in progress the server answers with that one, which is picked up
     // where it was (on the play page, if it is a game against Maia alone):
     // at once when the page was opened to come back to it, and otherwise if
@@ -301,7 +291,7 @@ const PlayHandBrainPage: NextPage = () => {
       )
     }
 
-    if (!id && serverHeld) {
+    if (!id) {
       setServerGame(undefined)
       setResumeGame(undefined)
       startServerGame()
@@ -310,80 +300,21 @@ const PlayHandBrainPage: NextPage = () => {
         inProgressQuestion.close()
       }
     }
-
-    async function fetchGameId() {
-      let response
-      try {
-        response = await startGameWithRetry(
-          playGameConfig.player,
-          playGameConfig.maiaVersion,
-          playGameConfig.isBrain ? 'brain' : 'hand',
-          playGameConfig.sampleMoves,
-          playGameConfig.timeControl,
-          playGameConfig.maiaPartnerVersion,
-        )
-      } catch (e) {
-        console.error(e)
-        trackGameStartFailed(
-          playGameConfig.isBrain ? 'brain' : 'hand',
-          e,
-          e instanceof MoveRequestError ? e.status : undefined,
-        )
-        router.push('/401')
-        return
-      }
-      const newGameId = response.gameId
-
-      if (!canceled) {
-        router.replace(
-          {
-            pathname: '/play/hb',
-            query: {
-              id: newGameId,
-              ...playGameConfig,
-            },
-          },
-          {
-            pathname: '/play/hb',
-            query: {
-              // We don't show the game ID in the address bar
-              // so that if the page is manually refreshed
-              // the old game ID is not persisted
-              ...playGameConfig,
-            },
-          },
-        )
-      }
-    }
-
-    if (!id) {
-      if (mustConfirm) {
-        setAskingToStart(true)
-        return
-      }
-      fetchGameId()
-
-      return () => {
-        canceled = true
-      }
-    }
   }, [
     id,
-    mustConfirm,
     playGameConfig,
     router,
     setPlaySetupModalProps,
     startFen,
     startFenCheck,
-    serverHeld,
   ])
 
-  // A game the server holds is shown once its state is here.
+  // The game is shown once its state is here.
   const ready =
     router.isReady &&
     !!id &&
-    (serverHeld === false ||
-      (serverGame !== undefined && serverGame.game_id === id))
+    serverGame !== undefined &&
+    serverGame.game_id === id
 
   return (
     <>
@@ -403,8 +334,8 @@ const PlayHandBrainPage: NextPage = () => {
             playAgain={playAgain}
             simulateMaiaTime={simulateMaiaTime}
             setSimulateMaiaTime={setSimulateMaiaTime}
-            resume={serverHeld ? resumeGame : undefined}
-            serverGame={serverHeld ? serverGame : undefined}
+            resume={resumeGame}
+            serverGame={serverGame}
             onServerResync={(game) => {
               const config = serverGameConfig(game, playGameConfig)
               setResumeGame(serverGameStart(game, config))
@@ -414,14 +345,6 @@ const PlayHandBrainPage: NextPage = () => {
           />
         )}
       </Loading>
-      <StartGameConfirmModal
-        isOpen={askingToStart}
-        onStart={() => {
-          setAskingToStart(false)
-          confirm()
-        }}
-        onCancel={() => router.push('/play')}
-      />
       <GameInProgressModal
         game={inProgressQuestion.question?.game}
         resigning={inProgressQuestion.resigning}

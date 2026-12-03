@@ -8,65 +8,19 @@ import { useMemo, useState, useCallback, useEffect } from 'react'
 import { initialClockSeconds } from 'src/lib/timeControl'
 import { buildClockState, publishClockState } from 'src/lib/clockState'
 import { UnfinishedGame } from 'src/lib/unfinishedGame'
-import { resignTermination } from 'src/lib/resignation'
 
 const nullFen = new Chess().fen()
-
-const computeTermination = (chess: Chess): Termination | undefined => {
-  if (!chess.gameOver()) {
-    return undefined
-  }
-
-  if (chess.inDraw() || chess.inStalemate() || chess.inThreefoldRepetition()) {
-    return {
-      result: '1/2-1/2',
-      winner: 'none',
-      type: 'rules',
-    }
-  }
-
-  const turn = chess.turn() == 'w' ? 'white' : 'black'
-
-  if (chess.inCheckmate()) {
-    return {
-      result: turn == 'white' ? '0-1' : '1-0',
-      winner: turn == 'white' ? 'black' : 'white',
-      type: 'rules',
-    }
-  }
-}
-
-const computeTimeTermination = (
-  chess: Chess,
-  playerWhoRanOutOfTime: Color,
-): Termination => {
-  // If there's insufficient material on the board, it's a draw
-  if (chess.insufficientMaterial()) {
-    return {
-      result: '1/2-1/2',
-      winner: 'none',
-      type: 'time',
-    }
-  }
-
-  // Otherwise, the player who ran out of time loses
-  return {
-    result: playerWhoRanOutOfTime === 'white' ? '0-1' : '1-0',
-    winner: playerWhoRanOutOfTime === 'white' ? 'black' : 'white',
-    type: 'time',
-  }
-}
 
 export const usePlayController = (
   id: string,
   config: PlayGameConfig,
-  // A game continued from where it was left (src/lib/unfinishedGame.ts).
+  // The moves and clocks the game starts from: the server's game as it was
+  // when the page got it (serverGameStart in src/lib/serverGames.ts).
   resume?: UnfinishedGame,
+) => {
   // The server holds the game (src/lib/serverGames.ts): it says how the game
   // ends (setServerTermination) and what the clocks read (syncClocks), and is
   // asked when a clock runs out here (clockExpired).
-  serverHeld = false,
-) => {
   const [gameTree, setGameTree] = useState<GameTree>(() => {
     const tree = new GameTree(config.startFen || nullFen)
     if (resume) tree.addMovesToMainLine(resume.moves, resume.moveTimes)
@@ -82,13 +36,11 @@ export const usePlayController = (
   }, [])
 
   const [treeVersion, setTreeVersion] = useState<number>(0)
-  const [resigned, setResigned] = useState<boolean>(false)
-  const [timeExpired, setTimeExpired] = useState<Color | null>(null)
   const [serverTermination, setServerTermination] = useState<
     Termination | undefined
   >(undefined)
-  // The side whose clock reached zero on this screen, in a game the server
-  // holds: the server's clock decides whether it really has.
+  // The side whose clock reached zero on this screen: the server's clock
+  // decides whether it really has.
   const [clockExpired, setClockExpired] = useState<{
     color: Color
     at: number
@@ -128,19 +80,7 @@ export const usePlayController = (
 
     const lastNode = mainLine[mainLine.length - 1]
     const turn = lastNode.turn
-    const chess = gameTree.toChess()
-
-    // A mating move that was registered stands even if the clock ran out
-    // at the same moment, so checkmate takes precedence over the flag.
-    const termination = serverHeld
-      ? serverTermination
-      : chess.inCheckmate()
-        ? computeTermination(chess)
-        : timeExpired
-          ? computeTimeTermination(chess, timeExpired)
-          : resigned
-            ? resignTermination(config.player, 'player')
-            : computeTermination(chess)
+    const termination = serverTermination
 
     const moves = []
     const rootNode = gameTree.getRoot()
@@ -177,12 +117,9 @@ export const usePlayController = (
   }, [
     gameTree,
     treeVersion,
-    resigned,
-    timeExpired,
     whiteClock,
     blackClock,
     id,
-    serverHeld,
     serverTermination,
     config.player,
   ])
@@ -198,8 +135,8 @@ export const usePlayController = (
     const chess = new Chess(controller.currentNode.fen)
     const verboseMoves = chess.moves({ verbose: true })
 
-    // No moves until the game has its id (/play/maia shows the game while
-    // start_game answers): a move needs it to be logged.
+    // No moves until the game has its id (/play/maia shows the board while
+    // the server creates the game).
     const cantMove = !playerActive || game.termination || !id
 
     const availableMoves = cantMove
@@ -265,19 +202,6 @@ export const usePlayController = (
     [toPlay, updateClockForColor],
   )
 
-  const expireOnTime = useCallback((color: Color) => {
-    const now = Date.now()
-
-    if (color == 'white') {
-      setWhiteClock(0)
-    } else {
-      setBlackClock(0)
-    }
-
-    setLastMoveTime(now)
-    setTimeExpired(color)
-  }, [])
-
   useEffect(() => {
     if (
       !game.termination &&
@@ -290,28 +214,23 @@ export const usePlayController = (
       // A clock set by the server started at lastMoveTime, which can be
       // before this ran.
       const timeRemaining =
-        serverHeld && lastMoveTime > 0
+        lastMoveTime > 0
           ? Math.max(0, clockNow - (Date.now() - lastMoveTime))
           : clockNow
-      const timeout = setTimeout(() => {
-        if (serverHeld) {
-          setClockExpired({ color: activeColor, at: Date.now() })
-        } else {
-          expireOnTime(activeColor)
-        }
-      }, timeRemaining)
+      const timeout = setTimeout(
+        () => setClockExpired({ color: activeColor, at: Date.now() }),
+        timeRemaining,
+      )
 
       return () => clearTimeout(timeout)
     }
   }, [
-    expireOnTime,
     game.termination,
     blackClock,
     moveList.length,
     config.timeControl,
     toPlay,
     whiteClock,
-    serverHeld,
     lastMoveTime,
   ])
 
@@ -382,10 +301,9 @@ export const usePlayController = (
     [gameTree, controller.setCurrentNode],
   )
 
-  // The player's last move, and Maia's reply to it if there is one, so
-  // that it is the player's turn again (practice games). The clocks keep
-  // their times: the side whose clock was running is charged up to now, and
-  // the player's clock runs from here.
+  // A practice game's takeback (the player's last move, and Maia's reply to
+  // it if there is one) and extra time are asked of the server by the page's
+  // controller; here, whether each can be asked for.
   const playerMovesPlayed = useMemo(() => {
     const mainLine = gameTree.getMainLine()
     const playerTurn = config.player === 'white' ? 'w' : 'b'
@@ -395,68 +313,12 @@ export const usePlayController = (
   const canTakeBack =
     !!config.practice && !game.termination && playerMovesPlayed > 0
 
-  // Charges the running clock (the side to move's) with the time since the
-  // last move, without increment, and restarts the count from now, so a
-  // clock change mid-move keeps the running time.
-  const chargeRunningClock = useCallback(() => {
-    if (moveList.length < 2 || lastMoveTime <= 0 || !toPlay) return
-    const elapsed = Date.now() - lastMoveTime
-    if (toPlay === 'white') {
-      setWhiteClock((clock) => Math.max(clock - elapsed, 0))
-    } else {
-      setBlackClock((clock) => Math.max(clock - elapsed, 0))
-    }
-    setLastMoveTime(Date.now())
-  }, [moveList.length, lastMoveTime, toPlay])
-
-  const takeBack = useCallback(() => {
-    if (!canTakeBack) return
-
-    const tip = gameTree.getLastMainlineNode()
-    const plies = playerActive ? 2 : 1
-    let target = tip
-    for (let i = 0; i < plies && target.parent; i++) {
-      target = target.parent
-    }
-
-    chargeRunningClock()
-    // Clocks only run from the second move on: back before it, they wait
-    // to start again.
-    if (moveList.length - plies < 2) setLastMoveTime(0)
-
-    target.removeAllChildren()
-    setTreeVersion((prev) => prev + 1)
-    controller.setCurrentNode(target)
-  }, [
-    canTakeBack,
-    gameTree,
-    playerActive,
-    moveList.length,
-    chargeRunningClock,
-    controller.setCurrentNode,
-  ])
-
-  // Extra time on the player's clock, on request (practice games).
   const canAddTime =
     !!config.practice && !game.termination && config.timeControl != 'unlimited'
-  const addTime = useCallback(
-    (ms: number) => {
-      if (!canAddTime) return
-      chargeRunningClock()
-      if (config.player === 'white') {
-        setWhiteClock((clock) => clock + ms)
-      } else {
-        setBlackClock((clock) => clock + ms)
-      }
-    },
-    [canAddTime, config.player, chargeRunningClock],
-  )
-
   const reset = () => {
     const newTree = new GameTree(config.startFen || nullFen)
     setGameTree(newTree)
-    setResigned(false)
-    setTimeExpired(null)
+    setServerTermination(undefined)
     setLastMoveTime(0)
     setWhiteClock(initialClockValue)
     setBlackClock(initialClockValue)
@@ -517,17 +379,13 @@ export const usePlayController = (
     setOrientation: controller.setOrientation,
 
     addMoveWithTime,
-    setResigned,
-    serverHeld,
     setServerTermination,
     syncClocks,
     clockExpired,
     reset,
     practice: !!config.practice,
     canTakeBack,
-    takeBack,
     canAddTime,
-    addTime,
     makePlayerMove,
     updateClock,
     updateClockForColor,

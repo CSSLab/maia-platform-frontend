@@ -27,32 +27,16 @@ const play = (
   }
 }
 
-describe('usePlayController takebacks (practice games)', () => {
-  it('takes back the player move and Maia reply, back to the player', () => {
+// Takebacks and extra time are asked of the server (useVsMaiaController);
+// this controller says whether each can be asked for.
+describe('usePlayController practice games', () => {
+  it('offers a takeback once the player has moved', () => {
     const { result } = renderHook(() =>
       usePlayController('game', config({ practice: true })),
     )
-    play(result, ['e2e4', 'e7e5', 'g1f3', 'b8c6'])
-    expect(result.current.playerActive).toBe(true)
-    expect(result.current.canTakeBack).toBe(true)
-
-    act(() => result.current.takeBack())
-
-    expect(result.current.moveList).toEqual(['e2e4', 'e7e5'])
-    expect(result.current.playerActive).toBe(true)
-  })
-
-  it("takes back just the player's move while Maia is to move", () => {
-    const { result } = renderHook(() =>
-      usePlayController('game', config({ practice: true })),
-    )
+    expect(result.current.canTakeBack).toBe(false)
     play(result, ['e2e4', 'e7e5', 'g1f3'])
-    expect(result.current.playerActive).toBe(false)
-
-    act(() => result.current.takeBack())
-
-    expect(result.current.moveList).toEqual(['e2e4', 'e7e5'])
-    expect(result.current.playerActive).toBe(true)
+    expect(result.current.canTakeBack).toBe(true)
   })
 
   it('has nothing to take back before the player has moved', () => {
@@ -68,30 +52,38 @@ describe('usePlayController takebacks (practice games)', () => {
     play(result, ['e2e4', 'e7e5'])
     expect(result.current.canTakeBack).toBe(false)
     expect(result.current.canAddTime).toBe(false)
-
-    act(() => result.current.takeBack())
-    expect(result.current.moveList).toEqual(['e2e4', 'e7e5'])
   })
-})
 
-describe('usePlayController extra time (practice games)', () => {
-  it("adds to the player's clock only", () => {
-    const { result } = renderHook(() =>
+  it('offers extra time in a game with a clock, not in unlimited games', () => {
+    const timed = renderHook(() =>
       usePlayController('game', config({ practice: true })),
     )
-    act(() => result.current.addTime(15_000))
-    expect(result.current.whiteClock).toBe(5 * 60_000 + 15_000)
-    expect(result.current.blackClock).toBe(5 * 60_000)
-  })
-
-  it('is not offered in unlimited games', () => {
-    const { result } = renderHook(() =>
+    expect(timed.result.current.canAddTime).toBe(true)
+    const unlimited = renderHook(() =>
       usePlayController(
         'game',
         config({ practice: true, timeControl: 'unlimited' }),
       ),
     )
-    expect(result.current.canAddTime).toBe(false)
+    expect(unlimited.result.current.canAddTime).toBe(false)
+  })
+})
+
+describe('usePlayController endings', () => {
+  it('ends the game only when the server says so, checkmate included', () => {
+    const { result } = renderHook(() => usePlayController('game', config()))
+    play(result, ['f2f3', 'e7e5', 'g2g4', 'd8h4'])
+    expect(result.current.game.termination).toBeUndefined()
+
+    act(() =>
+      result.current.setServerTermination({
+        result: '0-1',
+        winner: 'black',
+        type: 'rules',
+      }),
+    )
+    expect(result.current.game.termination?.winner).toBe('black')
+    expect(result.current.toPlay).toBeNull()
   })
 })
 
@@ -139,7 +131,13 @@ describe('usePlayController clock state', () => {
       activeColor: 'white',
     })
 
-    act(() => result.current.setResigned(true))
+    act(() =>
+      result.current.setServerTermination({
+        result: '0-1',
+        winner: 'black',
+        type: 'resign',
+      }),
+    )
     expect(window.__MaiaClockState).toMatchObject({
       lifecycle: 'finished',
       result: 'black_wins',

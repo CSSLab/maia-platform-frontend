@@ -19,14 +19,12 @@ import {
   TimeControlOptions,
 } from 'src/types'
 import { ModalContext } from 'src/contexts/ModalContext'
-import { startGameEarly } from 'src/api/play'
 import { fetchCurrentServerGame, resignServerGame } from 'src/api/serverGames'
 import {
   ServerGame,
   describeServerGame,
   serverGamePage,
 } from 'src/lib/serverGames'
-import { useServerGames } from 'src/hooks/useServerGames'
 import { trackPlaySetupLeft } from 'src/lib/analytics'
 import { whenPageCloses } from 'src/lib/posthogClient'
 import { checkStartPosition } from 'src/lib/startPosition'
@@ -35,11 +33,6 @@ import {
   TIME_MINUTES_STEPS,
   nearestStepIndex,
 } from 'src/lib/timeControl'
-import {
-  UnfinishedGame,
-  clearUnfinishedGame,
-  loadUnfinishedGame,
-} from 'src/lib/unfinishedGame'
 import {
   MAIA_VERSIONS as maiaOptions,
   PlaySetupInitialState,
@@ -236,44 +229,11 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
   )
   const [practice, setPractice] = useState<boolean>(initial.practice)
 
-  // An unlimited or practice game vs Maia left unfinished in this browser,
-  // offered to continue (read after the first render: the dialog is in /play's
-  // server HTML).
-  const [unfinishedGame, setUnfinishedGame] = useState<UnfinishedGame | null>(
-    null,
-  )
-  // Shown for Hand & Brain too: starting any game resigns it.
-  useEffect(() => {
-    setUnfinishedGame(loadUnfinishedGame())
-  }, [])
-
-  const continueUnfinishedGame = useCallback(() => {
-    if (!unfinishedGame) return
-    const { config } = unfinishedGame
-    outcome.current = 'game'
-    setPlaySetupModalProps(undefined)
-    onClose?.()
-    push({
-      pathname: '/play/maia',
-      query: {
-        player: config.player,
-        maiaVersion: config.maiaVersion,
-        timeControl: config.timeControl,
-        sampleMoves: config.sampleMoves,
-        simulateMaiaTime: config.simulateMaiaTime ?? true,
-        startFen: config.startFen,
-        practice: !!config.practice,
-      },
-    })
-  }, [unfinishedGame, setPlaySetupModalProps, onClose, push])
-
   // The player's game in progress on the server (src/lib/serverGames.ts): it
   // has to be resumed or resigned before another game is started.
   const [openServerGame, setOpenServerGame] = useState<ServerGame | null>(null)
   const [resigningOpenGame, setResigningOpenGame] = useState(false)
-  const serverGames = useServerGames()
   useEffect(() => {
-    if (!serverGames) return
     let canceled = false
     fetchCurrentServerGame()
       .then((game) => {
@@ -283,7 +243,7 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
     return () => {
       canceled = true
     }
-  }, [serverGames])
+  }, [])
 
   const resumeOpenServerGame = useCallback(() => {
     if (!openServerGame) return
@@ -388,7 +348,7 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
   choice.current = {
     maiaVersion,
     timeControl,
-    hadGame: !!unfinishedGame || !!openServerGame,
+    hadGame: !!openServerGame,
   }
 
   const start = useCallback(
@@ -410,7 +370,7 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
       }
 
       // The server holds one game per player at a time.
-      if (serverGames && openServerGame) {
+      if (openServerGame) {
         toast.error('Resume or resign your game in progress first')
         return
       }
@@ -418,8 +378,6 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
       outcome.current = 'game'
       setPlaySetupModalProps(undefined)
       onClose?.()
-      // A new game resigns any unfinished one (on the backend, as it starts).
-      clearUnfinishedGame()
 
       // Next time the dialog starts from these choices. Not a challenge's:
       // those settings were set for the visitor, not chosen by them.
@@ -440,16 +398,7 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
       }
 
       if (props.playType == 'againstMaia') {
-        // A game the server holds is created by /play/maia itself (as is
-        // any game while it isn't known yet who runs this player's).
-        if (serverGames === false) {
-          startGameEarly(
-            resolvedPlayer as Color,
-            maiaVersion,
-            sampleMoves,
-            timeControl,
-          )
-        }
+        // The game is created by /play/maia itself.
         push({
           pathname: '/play/maia',
           query: {
@@ -486,7 +435,6 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
     },
     [
       openServerGame,
-      serverGames,
       setPlaySetupModalProps,
       props.playType,
       push,
@@ -582,28 +530,6 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
                       Resume
                     </button>
                   </div>
-                </div>
-              )}
-              {unfinishedGame && (
-                <div className="flex items-center justify-between gap-3 rounded-md border border-human-4/50 bg-human-4/10 px-3 py-2">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-primary">
-                      Unfinished game vs{' '}
-                      {unfinishedGame.config.maiaVersion.replace(
-                        'maia_kdd_',
-                        'Maia-3 ',
-                      )}
-                    </p>
-                    <p className="text-xs text-secondary">
-                      Starting a new game resigns the unfinished game
-                    </p>
-                  </div>
-                  <button
-                    onClick={continueUnfinishedGame}
-                    className="shrink-0 rounded-md bg-human-4 px-3 py-1.5 text-sm font-medium text-white transition-colors duration-200 hover:bg-human-4/90"
-                  >
-                    Continue
-                  </button>
                 </div>
               )}
               {props.playType == 'handAndBrain' ? (

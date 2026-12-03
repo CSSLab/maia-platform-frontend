@@ -1,6 +1,5 @@
 export * from './PlayControls'
 export * from './HandBrainPlayControls'
-export * from './StartGameConfirmModal'
 export * from './GameInProgressModal'
 export * from './ResignOfferModal'
 export * from './GameFeedback'

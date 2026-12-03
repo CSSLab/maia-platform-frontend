@@ -3,8 +3,6 @@ import {
   fetchPlayPlayerStats,
   MoveRequestError,
   retryUnlessRejected,
-  startGame,
-  startGameWithRetry,
 } from './play'
 
 const respond = (status: number, body: unknown) => {
@@ -63,107 +61,5 @@ describe('fetchGameMove', () => {
 
   it('retries a failed connection', () => {
     expect(retryUnlessRejected(new TypeError('Failed to fetch'))).toBe(true)
-  })
-})
-
-const reply = (status: number, body: unknown) =>
-  Promise.resolve({
-    ok: status >= 200 && status < 300,
-    status,
-    json: () => Promise.resolve(body),
-  })
-
-describe('startGame', () => {
-  const start = (retried = false) =>
-    (retried ? startGameWithRetry : startGame)(
-      'white',
-      'maia_kdd_600',
-      'play',
-      true,
-      'unlimited',
-    )
-
-  it("returns the new game's id", async () => {
-    respond(200, { game_id: 'abc', opponent_elo: 1500 })
-    await expect(start()).resolves.toEqual({
-      gameId: 'abc',
-      opponentElo: 1500,
-    })
-  })
-
-  it('throws, with the status, when the server fails', async () => {
-    respond(502, null)
-    const error = await start().catch((e) => e)
-    expect(error).toBeInstanceOf(MoveRequestError)
-    expect(error.status).toBe(502)
-  })
-
-  it('retries a dropped connection until the game starts', async () => {
-    const fetchMock = jest
-      .fn()
-      .mockRejectedValueOnce(new TypeError('Load failed'))
-      .mockReturnValueOnce(reply(503, null))
-      .mockReturnValueOnce(reply(200, { game_id: 'abc', opponent_elo: 1500 }))
-    global.fetch = fetchMock as unknown as typeof fetch
-
-    await expect(start(true)).resolves.toMatchObject({ gameId: 'abc' })
-    expect(fetchMock).toHaveBeenCalledTimes(3)
-  })
-
-  it('does not retry a request the server rejected', async () => {
-    // 401 twice: fetchAsGuest's retry after the account request, which
-    // answers 401 too (its body is not read).
-    const fetchMock = jest.fn().mockImplementation(() => reply(401, {}))
-    global.fetch = fetchMock as unknown as typeof fetch
-
-    const error = await start(true).catch((e) => e)
-    expect(error).toBeInstanceOf(MoveRequestError)
-    expect(error.status).toBe(401)
-    // start_game, the account request, start_game again: once only.
-    expect(fetchMock).toHaveBeenCalledTimes(3)
-  })
-})
-
-describe('fetchPlayPlayerStats', () => {
-  // play/get_player_stats (CSSLab/maia-platform-backend#293).
-  const STATS = {
-    play_games_played: 3,
-    hand_games_played: 40,
-    brain_games_played: 0,
-    play_won: 1,
-    play_drawn: 0,
-    hand_won: 22,
-    hand_drawn: 3,
-    brain_won: 0,
-    brain_drawn: 0,
-    play_elo: 1540,
-    hand_elo: 1610,
-    brain_elo: 1500,
-  }
-
-  it('reads whether each rating is provisional', async () => {
-    respond(200, {
-      ...STATS,
-      play_provisional: true,
-      hand_provisional: false,
-      brain_provisional: true,
-    })
-    expect(await fetchPlayPlayerStats()).toMatchObject({
-      playElo: 1540,
-      playProvisional: true,
-      handElo: 1610,
-      handProvisional: false,
-      brainElo: 1500,
-      brainProvisional: true,
-    })
-  })
-
-  it('takes a rating as settled when the backend does not say', async () => {
-    respond(200, STATS)
-    expect(await fetchPlayPlayerStats()).toMatchObject({
-      playProvisional: false,
-      handProvisional: false,
-      brainProvisional: false,
-    })
   })
 })

@@ -1,9 +1,5 @@
 import Head from 'next/head'
-import {
-  MoveRequestError,
-  startGameWithRetry,
-  takeEarlyGame,
-} from 'src/api/play'
+import { MoveRequestError } from 'src/api/play'
 import {
   trackGameStartFailed,
   trackWchChallengeGameFinished,
@@ -19,17 +15,12 @@ import {
   Loading,
   PlayControls,
   ResignOfferModal,
-  StartGameConfirmModal,
 } from 'src/components'
 import { Color, TimeControl, PlayGameConfig } from 'src/types'
 import toast from 'react-hot-toast'
 import { normalizeTimeControl } from 'src/lib/timeControl'
 import { checkStartPosition } from 'src/lib/startPosition'
-import {
-  UnfinishedGame,
-  loadUnfinishedGame,
-  sameGameSettings,
-} from 'src/lib/unfinishedGame'
+import { UnfinishedGame } from 'src/lib/unfinishedGame'
 import {
   useCallback,
   useContext,
@@ -47,8 +38,6 @@ import {
   serverGamePage,
   serverGameStart,
 } from 'src/lib/serverGames'
-import { useServerGames } from 'src/hooks/useServerGames'
-import { useStartConfirmation } from 'src/hooks/useStartConfirmation'
 import { useGameInProgressQuestion } from 'src/hooks/useGameInProgressQuestion'
 import { useQueryBoolean } from 'src/hooks/useQueryBoolean'
 import { useVsMaiaPlayController } from 'src/hooks/usePlayController/useVsMaiaController'
@@ -65,8 +54,6 @@ import {
 } from 'src/components/WCh/ChallengeShare'
 import { challengeFor, passes } from 'src/components/WCh/challenges'
 
-// What "More time" adds to the player's clock in a practice game.
-const PRACTICE_EXTRA_TIME_MS = 15_000
 // The feedback questions are shown after a game with at least this many
 // half-moves: the player's first move and Maia's (whoever moved first). Each
 // answer is stored with the game's length, so short games can be left out
@@ -289,11 +276,7 @@ const PlayMaia: React.FC<Props> = ({
             setSimulateMaiaTime={setSimulateMaiaTime}
             practice={controller.practice}
             takeBack={controller.canTakeBack ? controller.takeBack : undefined}
-            addTime={
-              controller.canAddTime
-                ? () => controller.addTime(PRACTICE_EXTRA_TIME_MS)
-                : undefined
-            }
+            addTime={controller.canAddTime ? controller.addTime : undefined}
           />
         </div>
         {sharing && challengeRound ? (
@@ -404,36 +387,25 @@ const PlayMaiaPage: NextPage = () => {
   }, [initialTourCheck, startTour])
 
   // The game is shown from the moment it is asked for, its board at the
-  // starting position, and takes moves once start_game has answered with its
-  // id. A new game (Play again) starts with a new PlayMaia.
+  // starting position, and takes moves once the server has answered with the
+  // game. A new game (Play again) starts with a new PlayMaia.
   const [gameKey, setGameKey] = useState(0)
   const hadGame = useRef(false)
 
-  // A game with these settings left unfinished in this browser (closed tab,
-  // refresh, or Continue in the setup dialog) is continued rather than a new
-  // one started, which would resign it. Decided each time a game is needed;
-  // the board is drawn again with its moves (PlayMaia's key).
+  // The game as the server holds it (src/lib/serverGames.ts): started here,
+  // or the player's game in progress, picked up again (a refresh, another
+  // device). Each new state from the server redraws the board from it
+  // (PlayMaia's key); `resumeGame` is its moves and clocks, to show at once.
   const [resumeGame, setResumeGame] = useState<UnfinishedGame>()
-  // The game as the server holds it, in a game it holds: started here, or
-  // the player's game in progress, picked up again (a refresh, another
-  // device). Each new state from the server redraws the board from it.
   const [serverGame, setServerGame] = useState<ServerGame>()
   const [serverGameVersion, setServerGameVersion] = useState(0)
-  // undefined until the account request has said (see useServerGames). A
-  // World Championship challenge is always the server's: soup D plays it
-  // there, whoever the player.
-  const serverShare = useServerGames()
+  // A World Championship challenge: soup D plays it, whoever the player.
   const wchChallengeId =
     typeof challengeId === 'string' && challengeFor(challengeId)
       ? challengeId
       : undefined
-  const serverHeld = wchChallengeId ? true : serverShare
-  // Opened by a link, a bookmark or a refresh: start_game resigns the game in
-  // progress, so the visitor is asked before a new game is started.
-  const { mustConfirm, confirm } = useStartConfirmation()
-  const [askingToStart, setAskingToStart] = useState(false)
-  // A game the server holds: opened for a game while another is in progress,
-  // the visitor is asked which to play.
+  // Opened for a game while another is in progress, the visitor is asked
+  // which to play.
   const inProgressQuestion = useGameInProgressQuestion()
 
   useEffect(() => {
@@ -459,13 +431,11 @@ const PlayMaiaPage: NextPage = () => {
       router.replace({ pathname: '/play', query })
       return
     }
-    // No game is started until it is known who runs this player's games.
-    if (serverHeld === undefined) return
     if (id) {
       hadGame.current = true
-      // The address has a game the server holds but this page doesn't have
-      // its state (back or forward in the browser): ask for it.
-      if (serverHeld && typeof id === 'string' && serverGame?.game_id !== id) {
+      // The address has a game but this page doesn't have its state (back or
+      // forward in the browser): ask the server for it.
+      if (typeof id === 'string' && serverGame?.game_id !== id) {
         let stale = false
         fetchServerGame(id)
           .then((game) => {
@@ -518,44 +488,8 @@ const PlayMaiaPage: NextPage = () => {
         },
       )
 
-    async function fetchGameId() {
-      let response
-      try {
-        const start = () =>
-          startGameWithRetry(
-            playGameConfig.player,
-            playGameConfig.maiaVersion,
-            'play',
-            playGameConfig.sampleMoves,
-            playGameConfig.timeControl,
-            undefined,
-          )
-        // The game the setup dialog started as the visitor chose, if it was
-        // this one (src/api/play.ts); if that failed, one more try here.
-        const early = takeEarlyGame(
-          playGameConfig.player,
-          playGameConfig.maiaVersion,
-          playGameConfig.sampleMoves,
-          playGameConfig.timeControl,
-        )
-        response = await (early ? early.catch(start) : start())
-      } catch (e) {
-        console.error(e)
-        trackGameStartFailed(
-          'play',
-          e,
-          e instanceof MoveRequestError ? e.status : undefined,
-        )
-        router.push('/401')
-        return
-      }
-      const newGameId = response.gameId
-
-      if (!canceled) showGame(newGameId)
-    }
-
-    // A game the server holds: it is created there, with Maia's first move
-    // if Maia moves first. If the player already has a game in progress the
+    // The game is created on the server, with Maia's first move if Maia
+    // moves first. If the player already has a game in progress the
     // server answers with that one, which is picked up where it was: at
     // once when the page was opened to come back to it, and otherwise if
     // the visitor says so, rather than resign it for the game asked for
@@ -623,40 +557,18 @@ const PlayMaiaPage: NextPage = () => {
       showGame(game.game_id, config)
     }
 
-    if (!id && serverHeld) {
-      setServerGame(undefined)
-      setResumeGame(undefined)
-      startServerGame()
+    setServerGame(undefined)
+    setResumeGame(undefined)
+    startServerGame()
 
-      return () => {
-        canceled = true
-        inProgressQuestion.close()
-      }
-    }
-
-    if (!id) {
-      const unfinished = loadUnfinishedGame()
-      if (unfinished && sameGameSettings(unfinished.config, playGameConfig)) {
-        setResumeGame(unfinished)
-        showGame(unfinished.id)
-        return
-      }
-      setResumeGame(undefined)
-      if (mustConfirm) {
-        setAskingToStart(true)
-        return
-      }
-      fetchGameId()
-
-      return () => {
-        canceled = true
-      }
+    return () => {
+      canceled = true
+      inProgressQuestion.close()
     }
   }, [
     challengeId,
     forcedColor,
     id,
-    mustConfirm,
     modalSubtitle,
     modalTitle,
     playGameConfig,
@@ -664,7 +576,6 @@ const PlayMaiaPage: NextPage = () => {
     router,
     startFen,
     startFenCheck,
-    serverHeld,
   ])
 
   return (
@@ -684,20 +595,13 @@ const PlayMaiaPage: NextPage = () => {
           // must have the game from its first render, to play Maia's first
           // move when Maia moves first.
           key={`${gameKey}-${resumeGame?.id ?? ''}-${serverGameVersion}-${
-            serverHeld && serverGame?.game_id === id ? 'held' : ''
+            serverGame?.game_id === id ? 'held' : ''
           }`}
-          // A game the server holds takes no moves until its state is here.
-          id={
-            typeof id === 'string' &&
-            (serverHeld === false || serverGame?.game_id === id)
-              ? id
-              : ''
-          }
+          // The game takes no moves until its state is here.
+          id={typeof id === 'string' && serverGame?.game_id === id ? id : ''}
           playGameConfig={playGameConfig}
           resume={resumeGame}
-          serverGame={
-            serverHeld && serverGame?.game_id === id ? serverGame : undefined
-          }
+          serverGame={serverGame?.game_id === id ? serverGame : undefined}
           onServerResync={(game) => {
             const config = serverGameConfig(game, playGameConfig)
             setResumeGame(serverGameStart(game, config))
@@ -731,14 +635,6 @@ const PlayMaiaPage: NextPage = () => {
       ) : (
         <Loading isLoading />
       )}
-      <StartGameConfirmModal
-        isOpen={askingToStart}
-        onStart={() => {
-          setAskingToStart(false)
-          confirm()
-        }}
-        onCancel={() => router.push('/play')}
-      />
       <GameInProgressModal
         game={inProgressQuestion.question?.game}
         resigning={inProgressQuestion.resigning}

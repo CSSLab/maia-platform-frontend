@@ -561,7 +561,7 @@ describe('playing a game the server holds', () => {
       ...practice,
       clock: { ...practice.clock!, white_ms: 315000 },
     })
-    act(() => result.current.addTime(15000))
+    act(() => result.current.addTime())
     await settle()
     expect(addTimeServerGame).toHaveBeenCalledWith('g1')
     expect(result.current.whiteClock).toBe(315000)
