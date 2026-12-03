@@ -1062,14 +1062,30 @@ const OpeningsPage: NextPage = () => {
       </div>
     ) : null
 
-  const renderDrillActionButtons = (fullWidth = false) => (
-    <div className="flex w-full justify-center gap-1">
+  // Two to a row; one left on its own takes the whole row.
+  const drillButtonClass =
+    'min-w-[45%] flex-1 rounded-md px-3 py-2 text-sm font-medium transition-colors'
+  const quietDrillButtonClass = `${drillButtonClass} border border-glass-border bg-white/5 text-white/90 hover:bg-white/10`
+
+  const retryDrillButton = (
+    <button
+      onClick={controller.retryCurrentDrill}
+      className={`${quietDrillButtonClass} flex items-center justify-center gap-1`}
+      title="Play this drill again from its start"
+    >
+      <span className="material-symbols-outlined !text-base">replay</span>
+      Retry
+    </button>
+  )
+
+  const renderDrillActionButtons = () => (
+    <div className="flex w-full flex-wrap justify-center gap-1">
       {controller.isAwaitingExtensionDecision &&
         !controller.showPerformanceModal &&
         !controller.continueAnalyzingMode && (
           <button
             onClick={controller.extendCurrentDrill}
-            className={`${fullWidth ? 'w-full' : ''} rounded-md border border-glass-border bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition-colors hover:bg-white/10`}
+            className={quietDrillButtonClass}
           >
             Extend Drill
           </button>
@@ -1078,17 +1094,20 @@ const OpeningsPage: NextPage = () => {
         !controller.showPerformanceModal && (
           <button
             onClick={controller.showCurrentPerformance}
-            className={`${fullWidth ? 'w-full' : ''} rounded-md border border-glass-border bg-glass px-4 py-2 text-sm font-medium text-white/90 transition-colors hover:bg-glass-stronger`}
+            className={`${drillButtonClass} border border-glass-border bg-glass text-white/90 hover:bg-glass-stronger`}
           >
             Drill Review
           </button>
         )}
+      {!controller.showPerformanceModal &&
+        !controller.continueAnalyzingMode &&
+        retryDrillButton}
       {!controller.currentPerformanceData &&
         !controller.showPerformanceModal &&
         !controller.continueAnalyzingMode && (
           <button
             onClick={controller.endCurrentDrillWithFeedback}
-            className={`${fullWidth ? 'w-full' : ''} rounded-md border border-human-4/50 bg-human-4/10 px-4 py-2 text-sm font-medium text-human-3 transition-colors hover:bg-human-4/20`}
+            className={`${drillButtonClass} border border-human-4/50 bg-human-4/10 text-human-3 hover:bg-human-4/20`}
           >
             {controller.isAwaitingExtensionDecision ? 'Review' : 'End & Review'}
           </button>
@@ -1097,7 +1116,7 @@ const OpeningsPage: NextPage = () => {
         !controller.continueAnalyzingMode && (
           <button
             onClick={handleReconfigureDrills}
-            className={`${fullWidth ? 'w-full' : ''} rounded-md border border-glass-border bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition-colors hover:bg-white/10`}
+            className={quietDrillButtonClass}
           >
             Reconfigure Drills
           </button>
@@ -1105,20 +1124,21 @@ const OpeningsPage: NextPage = () => {
     </div>
   )
 
-  const renderPostDrillAnalysisButtons = (fullWidth = false) =>
+  // After the drill: its review (the analysis, if it was skipped), the same
+  // drill again, or the next.
+  const renderPostDrillAnalysisButtons = () =>
     controller.continueAnalyzingMode ? (
-      <div className="flex w-full justify-center gap-1">
-        {controller.currentPerformanceData && (
-          <button
-            onClick={controller.showCurrentPerformance}
-            className={`${fullWidth ? 'w-full' : ''} rounded bg-human-4 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-human-4/80`}
-          >
-            Drill Review
-          </button>
-        )}
+      <div className="flex w-full flex-wrap justify-center gap-1">
+        {retryDrillButton}
+        <button
+          onClick={controller.showCurrentPerformance}
+          className={quietDrillButtonClass}
+        >
+          {controller.currentPerformanceData ? 'Drill Review' : 'Review'}
+        </button>
         <button
           onClick={controller.moveToNextDrill}
-          className={`${fullWidth ? 'w-full' : ''} rounded bg-human-4 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-human-4/80`}
+          className={`${drillButtonClass} bg-human-4 text-white hover:bg-human-4/80`}
         >
           Next Drill
         </button>
@@ -1371,7 +1391,7 @@ const OpeningsPage: NextPage = () => {
               </div>
               <div className="flex flex-col gap-3 px-4 py-3">
                 {renderDrillProgress()}
-                {renderDrillActionButtons(true)}
+                {renderDrillActionButtons()}
               </div>
             </div>
           </div>
@@ -1850,7 +1870,7 @@ const OpeningsPage: NextPage = () => {
           )}
 
           {/* Action Buttons */}
-          {renderPostDrillAnalysisButtons(true)}
+          {renderPostDrillAnalysisButtons()}
 
           {/* Analysis Components Stacked */}
           <div className="flex w-full flex-col gap-1 overflow-hidden">
@@ -2031,6 +2051,7 @@ const OpeningsPage: NextPage = () => {
               performanceData={controller.currentPerformanceData}
               onContinueAnalyzing={controller.continueAnalyzing}
               onNextDrill={controller.moveToNextDrill}
+              onRetry={controller.retryCurrentDrill}
               onReconfigureDrills={handleReconfigureDrills}
             />
           )}
@@ -2044,6 +2065,7 @@ const OpeningsPage: NextPage = () => {
             <AnalysisNotification
               progress={controller.drillAnalysisProgress}
               onCancel={controller.cancelDrillAnalysis}
+              cancelLabel="Skip review"
             />
           </>
         )}

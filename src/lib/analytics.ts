@@ -326,6 +326,33 @@ export const trackDrillCompleted = (
 }
 
 /**
+ * A drill started again from its position: mid-drill, after it ended, or
+ * after its review (`reviewed`).
+ */
+export const trackDrillRetried = (
+  openingName: string,
+  playerMovesMade: number,
+  reviewed: boolean,
+) => {
+  safeTrack('drill_retried', {
+    opening_name: openingName,
+    player_moves_made: playerMovesMade,
+    reviewed,
+  })
+}
+
+/** A drill's review stopped before it finished, to see the moves at once. */
+export const trackDrillReviewSkipped = (
+  openingName: string,
+  playerMovesMade: number,
+) => {
+  safeTrack('drill_review_skipped', {
+    opening_name: openingName,
+    player_moves_made: playerMovesMade,
+  })
+}
+
+/**
  * A run of drills ended (drills go on until the player stops): `reconfigured`
  * for new drills chosen, `left` for the page left or closed. `drillsCompleted`
  * counts the drills played to their end.

@@ -5,11 +5,15 @@ import { DeepAnalysisProgress } from 'src/types/analysis'
 interface Props {
   progress: DeepAnalysisProgress
   onCancel: () => void
+  // A word for the cancel button, shown beside it (the drills' "Skip
+  // review"); without one, just the close icon.
+  cancelLabel?: string
 }
 
 export const AnalysisNotification: React.FC<Props> = ({
   progress,
   onCancel,
+  cancelLabel,
 }) => {
   const hasTotals = progress.totalMoves > 0
   const progressPercentage = hasTotals
@@ -47,13 +51,22 @@ export const AnalysisNotification: React.FC<Props> = ({
           </span>
         </div>
 
-        <button
-          onClick={onCancel}
-          className="flex h-8 w-8 flex-none items-center justify-center rounded-full border border-white/25 bg-white/10 text-white/70 transition-colors duration-150 hover:bg-white/20"
-          title="Cancel Analysis"
-        >
-          <span className="material-symbols-outlined !text-sm">close</span>
-        </button>
+        {cancelLabel ? (
+          <button
+            onClick={onCancel}
+            className="flex h-8 flex-none items-center justify-center rounded-full border border-white/25 bg-white/10 px-3 text-xs font-medium text-white/85 transition-colors duration-150 hover:bg-white/20"
+          >
+            {cancelLabel}
+          </button>
+        ) : (
+          <button
+            onClick={onCancel}
+            className="flex h-8 w-8 flex-none items-center justify-center rounded-full border border-white/25 bg-white/10 text-white/70 transition-colors duration-150 hover:bg-white/20"
+            title="Cancel Analysis"
+          >
+            <span className="material-symbols-outlined !text-sm">close</span>
+          </button>
+        )}
       </div>
 
       <div className="flex flex-col px-4 pb-3">

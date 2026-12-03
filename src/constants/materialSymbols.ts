@@ -76,6 +76,7 @@ export const MATERIAL_SYMBOLS = [
   'radio_button_unchecked',
   'refresh',
   'remove',
+  'replay',
   'school',
   'search',
   'settings',
