@@ -19,7 +19,6 @@ export interface IPlayControllerContext extends BaseTreeControllerContext {
   blackClock: ReturnType<typeof usePlayController>['blackClock']
   lastMoveTime: ReturnType<typeof usePlayController>['lastMoveTime']
   stats: ReturnType<typeof usePlayController>['stats']
-  setResigned: ReturnType<typeof usePlayController>['setResigned']
   reset: ReturnType<typeof usePlayController>['reset']
   makePlayerMove: ReturnType<typeof usePlayController>['makePlayerMove']
   updateClock: ReturnType<typeof usePlayController>['updateClock']
@@ -66,7 +65,6 @@ export const PlayControllerContext =
       lastRating: undefined,
       rating: 0,
     },
-    setResigned: fn,
     reset: fn,
     makePlayerMove: fn,
     updateClock: fn,

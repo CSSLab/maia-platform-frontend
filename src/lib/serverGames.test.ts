@@ -9,7 +9,6 @@ import {
   serverGameConfig,
   serverGamePage,
   serverGameStart,
-  serverGamesFor,
   serverTermination,
 } from './serverGames'
 
@@ -186,27 +185,6 @@ describe('a game the server holds', () => {
     expect(describeServerGame(brain)).toBe(
       'Hand & Brain vs Maia 1500, 5+3, move 2',
     )
-  })
-
-  it("is the server's decision for each player, once the account request has answered", () => {
-    expect(serverGamesFor(null)).toBeUndefined()
-    const guest = { clientId: 'c1', displayName: 'Guest' }
-    expect(serverGamesFor(guest)).toBe(false)
-    expect(serverGamesFor({ ...guest, serverGames: false })).toBe(false)
-    expect(serverGamesFor({ ...guest, serverGames: true })).toBe(true)
-  })
-
-  it('can be switched on or off for one browser, whatever the server says', () => {
-    const guest = { clientId: 'c1', displayName: 'Guest', serverGames: false }
-    window.localStorage.setItem('maia.serverGames', '1')
-    expect(serverGamesFor(guest)).toBe(true)
-    // Known at once: no need to wait for the account request.
-    expect(serverGamesFor(null)).toBe(true)
-    window.localStorage.setItem('maia.serverGames', '0')
-    expect(serverGamesFor({ ...guest, serverGames: true })).toBe(false)
-    window.localStorage.removeItem('maia.serverGames')
-    expect(serverGamesFor({ ...guest, serverGames: true })).toBe(true)
-    expect(serverGamesFor(null)).toBeUndefined()
   })
 
   it('is the game an address asks for when its settings are the same', () => {

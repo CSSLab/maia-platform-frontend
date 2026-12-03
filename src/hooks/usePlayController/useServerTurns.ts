@@ -119,9 +119,8 @@ export const useServerTurns = (options: Options) => {
 
   /**
    * Shows the player's move at once and sends it. A move that can't be
-   * played where the game stands is ignored, as it is in a game the browser
-   * runs: sent, the server refused it (400) and every move after it was a
-   * ply out until the game was redrawn.
+   * played where the game stands is ignored: sent, the server refused it
+   * (400) and every move after it was a ply out until the game was redrawn.
    */
   const sendMove = useCallback(
     (moveUci: string, think: number) => {

@@ -7,21 +7,18 @@ jest.mock('./guest', () => ({
 const { requestAccount } = jest.requireMock('./guest')
 
 describe('the account request', () => {
-  it("says whether the player's games are held by the server", async () => {
+  it("gives the account's ids and name", async () => {
     requestAccount.mockResolvedValue({
       client_id: 'c1',
       display_name: 'Guest',
       lichess_id: null,
+      // Still sent by the backend; no longer read.
       server_games: true,
     })
-    expect(await fetchAccount()).toMatchObject({
+    expect(await fetchAccount()).toEqual({
       clientId: 'c1',
-      serverGames: true,
+      displayName: 'Guest',
+      lichessId: null,
     })
-  })
-
-  it('takes an older answer, without the field, as no', async () => {
-    requestAccount.mockResolvedValue({ client_id: 'c1', display_name: 'Guest' })
-    expect((await fetchAccount()).serverGames).toBe(false)
   })
 })

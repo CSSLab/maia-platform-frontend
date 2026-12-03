@@ -49,7 +49,7 @@ export interface GameInProgressQuestion {
  *   game with the same settings again.
  */
 export const useGameInProgressQuestion = () => {
-  // Decided on the page's first render, as in useStartConfirmation.
+  // Decided on the page's first render.
   const [followedLink] = useState(openedByFollowingLink)
   const [question, setQuestion] = useState<GameInProgressQuestion>()
   const [resigning, setResigning] = useState(false)
