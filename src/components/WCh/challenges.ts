@@ -71,6 +71,22 @@ export const WCH_CHALLENGES: Challenge[] = [
     setup:
       'Gukesh has just played 23.Qg4?? and Black is objectively winning. Can you break through against a Maia level of your choice?',
   },
+  {
+    round: 7,
+    plies: 32,
+    you: 'sindarov',
+    title: 'Sindarov is pressing. Can you make it count?',
+    setup:
+      'Both kings have castled queenside, and Gukesh has just spent 13 minutes on 16...Nf8. Stockfish calls it only +0.24, but Maia gives Sindarov his best chances since the opening. Can you win it against a Maia level of your choice?',
+  },
+  {
+    round: 8,
+    plies: 27,
+    you: 'sindarov',
+    title: "Can you punish Gukesh's queenside castling surprise?",
+    setup:
+      "Gukesh has just played 14.O-O-O, a move his own Maia model gave only 0.5%. Stockfish gives Black a slim -0.42, but Maia jumps Sindarov's chances to win from 5% to 42%. Can you make it count against a Maia level of your choice?",
+  },
 ]
 
 export interface ChallengePosition {
