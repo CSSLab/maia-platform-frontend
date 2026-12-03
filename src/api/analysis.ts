@@ -368,6 +368,9 @@ export const fetchAnalyzedMaiaGame = async (
     // is saved. (A reply without is_owner, from before the backend sent it,
     // counts as the owner's, as every game opened then was.)
     isOwner: data['is_owner'] !== false,
+    // The PGN the backend built, with each move's clock in a game played
+    // with clocks (for the export).
+    pgn: typeof data['pgn'] === 'string' ? data['pgn'] : undefined,
     // UTC, with or without a zone; `ended_time` only on games finished since
     // the backend began keeping it.
     createdAt: parseTimeMs(data['created_time']),

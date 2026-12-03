@@ -1,5 +1,6 @@
 import { Chess } from 'chess.ts'
 import { GameNode, GameTree, User } from 'src/types'
+import { parsePgnMainline } from 'src/lib/humanBar'
 
 /**
  * PGN with variations, both ways. chess.ts reads and writes only a game's main
@@ -116,11 +117,82 @@ const moveToken = (parent: GameNode, child: GameNode, withNumber: boolean) => {
 }
 
 /**
+ * Each main-line move's clock after it (ms), from the %clk comments of the
+ * PGN a game came with (a Lichess game, or a game played here as the backend
+ * keeps it). Matched to the tree move by move: the clocks stop where the two
+ * differ. Undefined without a PGN or without clocks in it.
+ */
+export const pgnClocks = (
+  tree: GameTree,
+  pgn: string | undefined,
+): Map<GameNode, number> | undefined => {
+  if (!pgn || !pgn.includes('%clk')) return undefined
+  const clocks = new Map<GameNode, number>()
+  let node = tree.getRoot()
+  for (const move of parsePgnMainline(pgn)) {
+    const next = node.mainChild
+    // Annotation glyphs ("e4!?") aren't part of the move.
+    if (!next || sanOf(node, next) !== move.san.replace(/[!?]+$/, '')) break
+    if (move.clock !== null) clocks.set(next, Math.round(move.clock * 1000))
+    node = next
+  }
+  return clocks.size ? clocks : undefined
+}
+
+// The half-moves played before the clocks start (the server's FREE_PLIES).
+const FREE_PLIES = 2
+
+/** A clock reading as PGN's %clk writes it: "0:04:58" (whole seconds). */
+export const formatPgnClock = (ms: number): string => {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const seconds = total % 60
+  return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+}
+
+/**
+ * Each main-line move's clock after it (ms): the mover's time left, from the
+ * time each move took. As the server keeps a game's clocks
+ * (src/lib/serverGames.ts): the first move of each side is free, and every
+ * later one is charged its time and then given the increment. `timeControl`
+ * is PGN's "300+3" (seconds); without clocks ("-"), no clocks.
+ */
+export const mainlineClocks = (
+  tree: GameTree,
+  timeControl: string | undefined,
+): Map<GameNode, number> | undefined => {
+  const match = timeControl?.match(/^(\d+)\+(\d+)$/)
+  if (!match || Number(match[1]) === 0) return undefined
+  const incrementMs = Number(match[2]) * 1000
+  const left = { w: Number(match[1]) * 1000, b: Number(match[1]) * 1000 }
+
+  const clocks = new Map<GameNode, number>()
+  let node = tree.getRoot()
+  let ply = 0
+  while (node.mainChild) {
+    const mover = node.turn
+    node = node.mainChild
+    if (ply >= FREE_PLIES) {
+      left[mover] = Math.max(0, left[mover] - (node.time ?? 0)) + incrementMs
+    }
+    clocks.set(node, left[mover])
+    ply++
+  }
+  return clocks
+}
+
+/**
  * The moves from `start` on: its main continuation, each alternative in
  * parentheses right after the move it replaces. A node off the main line keeps
  * its continuation as its first child (see GameTree.addVariationNode).
  */
-const writeLine = (start: GameNode, numberFirst: boolean, out: string[]) => {
+const writeLine = (
+  start: GameNode,
+  numberFirst: boolean,
+  out: string[],
+  clocks?: Map<GameNode, number>,
+) => {
   let node = start
   let withNumber = numberFirst
   for (;;) {
@@ -130,11 +202,18 @@ const writeLine = (start: GameNode, numberFirst: boolean, out: string[]) => {
 
     out.push(moveToken(node, main, withNumber))
     withNumber = false
+    const clock = clocks?.get(main)
+    if (clock !== undefined) {
+      out.push(`{ [%clk ${formatPgnClock(clock)}] }`)
+      // Black's move after a comment gets its number again, as Lichess
+      // writes it.
+      withNumber = true
+    }
 
     for (const alternative of children) {
       if (alternative === main) continue
       const line = [moveToken(node, alternative, true)]
-      writeLine(alternative, false, line)
+      writeLine(alternative, false, line, clocks)
       out.push(`(${line.join(' ')})`)
       // Black's next move after a variation needs its number again.
       withNumber = true
@@ -149,7 +228,12 @@ const writeLine = (start: GameNode, numberFirst: boolean, out: string[]) => {
  * Seven Tag Roster get PGN's "unknown" values, and a game from a set-up
  * position gets its SetUp and FEN headers.
  */
-export const gameTreeToPgn = (tree: GameTree, headers: PgnHeaders): string => {
+export const gameTreeToPgn = (
+  tree: GameTree,
+  headers: PgnHeaders,
+  // Each main-line move's clock after it (ms), written as %clk comments.
+  clocks?: Map<GameNode, number>,
+): string => {
   const root = tree.getRoot()
   const values = new Map<string, string>()
   for (const [key, value] of Object.entries(headers)) {
@@ -181,7 +265,7 @@ export const gameTreeToPgn = (tree: GameTree, headers: PgnHeaders): string => {
   })
 
   const moves: string[] = []
-  writeLine(root, true, moves)
+  writeLine(root, true, moves, clocks)
   const result = values.get('Result') ?? '*'
   moves.push(RESULT_TOKENS.includes(result) ? result : '*')
 

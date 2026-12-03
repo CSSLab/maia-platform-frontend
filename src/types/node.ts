@@ -109,6 +109,11 @@ export class GameNode {
   get time(): number | null {
     return this._time
   }
+  // A game the server holds: the time its clock charged for the move, which
+  // can differ a little from the time the board first gave it.
+  set time(time: number | null) {
+    this._time = time
+  }
   get color(): string | null {
     return this._color
   }
