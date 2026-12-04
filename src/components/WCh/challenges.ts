@@ -87,6 +87,14 @@ export const WCH_CHALLENGES: Challenge[] = [
     setup:
       "Gukesh has just played 14.O-O-O, a move his own Maia model gave only 0.5%. Stockfish gives Black a slim -0.42, but Maia jumps Sindarov's chances to win from 5% to 42%. Can you make it count against a Maia level of your choice?",
   },
+  {
+    round: 9,
+    plies: 62,
+    you: 'sindarov',
+    title: 'Sindarov let it slip. Can you win the game?',
+    setup:
+      'After 31...exd4, Stockfish gives White +2.88 and Maia gives Sindarov 69% to win. With four minutes left, he played 32.e5?? and the win was gone. Can you win it against a Maia level of your choice?',
+  },
 ]
 
 export interface ChallengePosition {
