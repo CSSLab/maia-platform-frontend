@@ -95,6 +95,14 @@ export const WCH_CHALLENGES: Challenge[] = [
     setup:
       'After 31...exd4, Stockfish gives White +2.88 and Maia gives Sindarov 69% to win. With four minutes left, he played 32.e5?? and the win was gone. Can you win it against a Maia level of your choice?',
   },
+  {
+    round: 10,
+    plies: 48,
+    you: 'gukesh',
+    title: 'Gukesh missed his best chance. Can you win the game?',
+    setup:
+      'After 24...Re8, Stockfish gives White +1.10. Maia judged it the trickiest position of the game: a 50% chance of a blunder. Gukesh played 25.f4?, and his edge slipped away. Can you win it against a Maia level of your choice?',
+  },
 ]
 
 export interface ChallengePosition {

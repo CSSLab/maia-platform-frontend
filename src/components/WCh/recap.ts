@@ -32,6 +32,7 @@ export const RECAP_GAMES: { n: number; id: string }[] = [
   { n: 7, id: 'sD9adieq' },
   { n: 8, id: 'mnKMvPYn' },
   { n: 9, id: 'ACwXN5MX' },
+  { n: 10, id: 'nC4lSdLF' },
 ]
 
 /** The match length. */
