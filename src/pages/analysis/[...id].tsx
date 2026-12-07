@@ -50,7 +50,10 @@ import {
   AnalysisMaiaWinrateBar,
   AnalysisStockfishEvalBar,
 } from 'src/components/Analysis/BoardChrome'
-import { MovesByRating } from 'src/components/Analysis/MovesByRating'
+import {
+  MovesByRating,
+  ratingOfModel,
+} from 'src/components/Analysis/MovesByRating'
 import { HumanBarPanel } from 'src/components/Analysis/HumanBarPanel'
 import { AnalysisGameList } from 'src/components/Analysis/AnalysisGameList'
 import { GameLoadFailure } from 'src/components/Analysis/GameLoadFailure'
@@ -2850,6 +2853,7 @@ const Analysis: React.FC<Props> = ({
                       ? controller.currentNode?.fen
                       : undefined
                   }
+                  selectedRating={ratingOfModel(controller.currentMaiaModel)}
                 />
                 {(!analysisEnabled ||
                   controller.learnFromMistakes.state.isActive) && (

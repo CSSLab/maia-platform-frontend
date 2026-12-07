@@ -48,6 +48,7 @@ import {
   AnalysisStockfishEvalBar,
   SimplifiedAnalysisOverview,
   MovesByRating,
+  ratingOfModel,
 } from 'src/components'
 import { useTrainingController } from 'src/hooks/useTrainingController'
 import { useAnalysisController } from 'src/hooks/useAnalysisController'
@@ -1858,6 +1859,9 @@ const Train: React.FC<Props> = ({
                       ? analysisController.currentNode?.fen
                       : undefined
                   }
+                  selectedRating={ratingOfModel(
+                    analysisController.currentMaiaModel,
+                  )}
                 />
                 {!analysisEnabled && showAnalysis && (
                   <div className="absolute inset-0 z-10 flex items-center justify-center bg-backdrop/90 backdrop-blur-sm">
