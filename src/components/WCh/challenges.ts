@@ -103,6 +103,14 @@ export const WCH_CHALLENGES: Challenge[] = [
     setup:
       'After 24...Re8, Stockfish gives White +1.10. Maia judged it the trickiest position of the game: a 50% chance of a blunder. Gukesh played 25.f4?, and his edge slipped away. Can you win it against a Maia level of your choice?',
   },
+  {
+    round: 11,
+    plies: 107,
+    you: 'gukesh',
+    title: 'Sindarov blundered the draw away. Can you win it?',
+    setup:
+      'After 54.Rc4??, Stockfish gives Black -4.12, but Maia still gives an 82% chance of a draw: rook endings like this often slip away. Gukesh converted it. Can you win it against a Maia level of your choice?',
+  },
 ]
 
 export interface ChallengePosition {
