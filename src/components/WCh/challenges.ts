@@ -111,6 +111,14 @@ export const WCH_CHALLENGES: Challenge[] = [
     setup:
       'After 54.Rc4??, Stockfish gives Black -4.12, but Maia still gives an 82% chance of a draw: rook endings like this often slip away. Gukesh converted it. Can you win it against a Maia level of your choice?',
   },
+  {
+    round: 12,
+    plies: 53,
+    you: 'sindarov',
+    title: 'Gukesh’s king walked into trouble. Can you win it?',
+    setup:
+      'After 27.c3, Stockfish gives Black -3.48 and Maia gives Sindarov an 87% chance to win. Sindarov finished it with the queen sacrifice 33…Qe2+!! Can you win it with Black against a Maia level of your choice?',
+  },
 ]
 
 export interface ChallengePosition {
