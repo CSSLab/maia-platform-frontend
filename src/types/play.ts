@@ -11,7 +11,6 @@ export const TimeControlOptionNames = [
 ]
 
 // To fix some weird inconsistency between vercel and local:
-// eslint-disable-next-line prettier/prettier
 export type TimeControl = (typeof TimeControlOptions)[number]
 
 export type PlayType = 'againstMaia' | 'handAndBrain'

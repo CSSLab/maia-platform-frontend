@@ -1321,7 +1321,7 @@ export const useHumanBars = (
       )
     },
     // barsRevision: afterBy is updated in place.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react/exhaustive-deps
     [run, mainline, barsRevision],
   )
 
