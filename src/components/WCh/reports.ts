@@ -20,6 +20,7 @@ export const WCH_REPORTS: GameReport[] = [
   { round: 10, href: '/blog/wch-game-10', image: '/blog/wch-game-10/og.png' },
   { round: 11, href: '/blog/wch-game-11', image: '/blog/wch-game-11/og.png' },
   { round: 12, href: '/blog/wch-game-12', image: '/blog/wch-game-12/og.png' },
+  { round: 13, href: '/blog/wch-game-13', image: '/blog/wch-game-13/og.png' },
 ]
 
 export const reportFor = (round: number | null) =>

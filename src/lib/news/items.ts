@@ -7,6 +7,13 @@ import { NewsItem } from 'src/types'
 // `href` is optional: a page of the site ("/blog/practice-mode") or a full URL.
 export const NEWS_ITEMS: NewsItem[] = [
   {
+    date: '2026-12-10',
+    title: 'World Championship Game 13, through Maia’s eyes',
+    description:
+      'Javokhir Sindarov is the 19th World Chess Champion! Facing 54% winning chances for Gukesh after 56…Qe4+?, he found a string of only moves to hold the draw and clinch the title 7½–5½.',
+    href: '/blog/wch-game-13',
+  },
+  {
     date: '2026-12-08',
     title: 'World Championship Game 12, through Maia’s eyes',
     description:
