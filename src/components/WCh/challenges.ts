@@ -119,6 +119,15 @@ export const WCH_CHALLENGES: Challenge[] = [
     setup:
       'After 27.c3, Stockfish gives Black -3.48 and Maia gives Sindarov an 87% chance to win. Sindarov finished it with the queen sacrifice 33…Qe2+!! Can you win it with Black against a Maia level of your choice?',
   },
+  {
+    round: 13,
+    plies: 112,
+    you: 'sindarov',
+    pass: 'draw',
+    title: 'Gukesh is pressing for the win. Can you defend like Sindarov?',
+    setup:
+      'After 56...Qe4+?, Stockfish calls it nearly equal (-0.20), but Maia gives Gukesh his highest chances of the game at 54% to win. Sindarov found a string of only moves to hold the draw and become the 19th World Chess Champion. Can you hold it with White against a Maia level of your choice?',
+  },
 ]
 
 export interface ChallengePosition {
