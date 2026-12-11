@@ -151,8 +151,30 @@ const isWdl = (v: unknown): v is Wdl =>
 export const feedBar = (p: FeedPly | null | undefined): Wdl | null =>
   isWdl(p?.human_bar) ? p.human_bar : isWdl(p?.wdl_maia) ? p.wdl_maia : null
 
-const FEED_BASE =
-  process.env.NEXT_PUBLIC_WCH_FEED_URL?.replace(/\/$/, '') ?? buildUrl('wch')
+/*
+ * Where the page reads the feed. In production, straight from the API's host:
+ * through the site's /api proxy, Vercel billed every poll (each viewer, every
+ * few seconds), and the API lets any site read the feed. Elsewhere (next dev),
+ * through the proxy. If the API can't be reached directly (a network or CORS
+ * failure, not an answer), the proxy for the rest of the visit.
+ */
+const PROXY_BASE = buildUrl('wch')
+const DIRECT_BASE = 'https://dock2.csslab.ca/api/v1/wch'
+let feedBase =
+  process.env.NEXT_PUBLIC_WCH_FEED_URL?.replace(/\/$/, '') ??
+  (process.env.NODE_ENV === 'production' ? DIRECT_BASE : PROXY_BASE)
+
+const feedFetch = async (path: string, init: RequestInit) => {
+  // The base this call tried: another call may have switched it meanwhile.
+  const base = feedBase
+  try {
+    return await fetch(`${base}${path}`, init)
+  } catch (e) {
+    if (base === PROXY_BASE || init.signal?.aborted) throw e
+    feedBase = PROXY_BASE
+    return fetch(`${PROXY_BASE}${path}`, init)
+  }
+}
 
 export class FeedMissing extends Error {}
 
@@ -162,10 +184,10 @@ export const fetchFeed = async (
   signal?: AbortSignal,
 ): Promise<FeedAnswer> => {
   const q = since ? `?${new URLSearchParams({ since })}` : ''
-  const res = await fetch(
-    `${FEED_BASE}/v1/live/${encodeURIComponent(gameId)}${q}`,
-    { signal, cache: 'no-store' },
-  )
+  const res = await feedFetch(`/v1/live/${encodeURIComponent(gameId)}${q}`, {
+    signal,
+    cache: 'no-store',
+  })
   if (res.status === 404) throw new FeedMissing('No feed for this game')
   if (!res.ok) throw new Error(`The feed answered ${res.status}`)
   return res.json()
@@ -175,10 +197,9 @@ export const fetchPregame = async (
   name: string,
   signal?: AbortSignal,
 ): Promise<Pregame | null> => {
-  const res = await fetch(
-    `${FEED_BASE}/v1/pregame/${encodeURIComponent(name)}`,
-    { signal },
-  )
+  const res = await feedFetch(`/v1/pregame/${encodeURIComponent(name)}`, {
+    signal,
+  })
   if (!res.ok) return null
   return res.json()
 }

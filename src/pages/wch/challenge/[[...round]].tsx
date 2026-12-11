@@ -57,6 +57,12 @@ interface Props {
  * page, opened at round 3, with its card as the link preview (the link to
  * send friends).
  */
+/*
+ * Rebuilt at most once an hour: each rebuild reads every game's feed and each
+ * challenge's position stats (a new challenge comes with a deploy).
+ */
+const REVALIDATE = 3600
+
 export const getStaticPaths: GetStaticPaths = async () => ({
   paths: [],
   fallback: 'blocking',
@@ -65,10 +71,10 @@ export const getStaticPaths: GetStaticPaths = async () => ({
 export const getStaticProps: GetStaticProps<Props> = async ({ params }) => {
   const slug = (params?.round as string[] | undefined) ?? []
   if (slug.length > 1 || (slug[0] && !/^\d{1,2}$/.test(slug[0])))
-    return { notFound: true, revalidate: 60 }
+    return { notFound: true, revalidate: REVALIDATE }
   const focus = slug[0] ? Number(slug[0]) : null
   if (focus !== null && !WCH_CHALLENGES.some((c) => c.round === focus))
-    return { notFound: true, revalidate: 60 }
+    return { notFound: true, revalidate: REVALIDATE }
   const recap = await loadRecap()
   const items: Item[] = []
   // Newest game first.
@@ -80,8 +86,8 @@ export const getStaticProps: GetStaticProps<Props> = async ({ params }) => {
     items.push({ challenge: c, pos, stats, white: g!.white, black: g!.black })
   }
   if (focus !== null && !items.some((i) => i.challenge.round === focus))
-    return { notFound: true, revalidate: 60 }
-  return { props: { items, focus }, revalidate: 60 }
+    return { notFound: true, revalidate: REVALIDATE }
+  return { props: { items, focus }, revalidate: REVALIDATE }
 }
 
 const GREEN = '#5fbf8a'

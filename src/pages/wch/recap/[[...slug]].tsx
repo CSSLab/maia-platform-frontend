@@ -9,7 +9,7 @@ import {
   momentCard,
   recapPath,
 } from 'src/components/WCh/cards'
-import type { Recap } from 'src/components/WCh/recap'
+import { RECAP_GAMES, type Recap } from 'src/components/WCh/recap'
 import { loadRecap } from 'src/lib/wchRecap'
 
 interface Props {
@@ -23,6 +23,12 @@ interface Props {
  * /wch/recap/3/45: game 3, scrolled to its moment at ply 45, with that
  * moment's card as the link preview.
  */
+/*
+ * Rebuilt at most once an hour: each rebuild reads every game's whole feed,
+ * and a finished game's feed hardly changes (a new game comes with a deploy).
+ */
+const REVALIDATE = 3600
+
 export const getStaticPaths: GetStaticPaths = async () => ({
   paths: [],
   fallback: 'blocking',
@@ -31,14 +37,18 @@ export const getStaticPaths: GetStaticPaths = async () => ({
 export const getStaticProps: GetStaticProps<Props> = async ({ params }) => {
   const slug = (params?.slug as string[] | undefined) ?? []
   if (slug.length > 2 || slug.some((s) => !/^\d{1,3}$/.test(s)))
-    return { notFound: true, revalidate: 60 }
+    return { notFound: true, revalidate: REVALIDATE }
   const n = slug[0] ? Number(slug[0]) : undefined
+  // Before any fetch: a made-up game number must not cost the 14 feed reads.
+  if (n && !RECAP_GAMES.some((g) => g.n === n))
+    return { notFound: true, revalidate: REVALIDATE }
   const recap = await loadRecap(n)
-  if (n && recap.game?.n !== n) return { notFound: true, revalidate: 60 }
+  if (n && recap.game?.n !== n)
+    return { notFound: true, revalidate: REVALIDATE }
   const focus = slug[1] ? Number(slug[1]) : null
   if (focus !== null && !recap.game?.moments.some((m) => m.index === focus))
-    return { notFound: true, revalidate: 60 }
-  return { props: { recap, focus }, revalidate: 60 }
+    return { notFound: true, revalidate: REVALIDATE }
+  return { props: { recap, focus }, revalidate: REVALIDATE }
 }
 
 export default function WchRecapPage({ recap, focus }: Props) {

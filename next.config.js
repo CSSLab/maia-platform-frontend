@@ -132,6 +132,17 @@ module.exports = withTM({
         ],
       },
       {
+        // The blog's images, not its pages (each game report's 1-2 MB
+        // infographic, also the /wch page's thumbnail): a day without asking.
+        source: '/blog/:file(.*\\.(?:png|jpe?g|svg|webp|gif))',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=86400, stale-while-revalidate=604800',
+          },
+        ],
+      },
+      {
         source: '/icons/:path*',
         headers: [
           {
