@@ -48,6 +48,7 @@ import {
   ConfigurableScreens,
   SimplifiedAnalysisOverview,
   MovesByRating,
+  ratingOfModel,
 } from 'src/components/Analysis'
 import {
   AnalysisArrowLegend,
@@ -1963,6 +1964,9 @@ const OpeningsPage: NextPage = () => {
                     ? analysisController.currentNode?.fen
                     : undefined
                 }
+                selectedRating={ratingOfModel(
+                  analysisController.currentMaiaModel,
+                )}
               />
               {!analysisEnabled && (
                 <div className="absolute inset-0 z-10 flex items-center justify-center bg-backdrop/90 backdrop-blur-sm">
