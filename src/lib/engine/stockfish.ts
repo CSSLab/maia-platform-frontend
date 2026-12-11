@@ -2214,7 +2214,7 @@ export const setupStockfish = async (
     : 'sf_19_smallnet'
 
   onPhaseChange?.('loading-module')
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line typescript/no-explicit-any
   const makeModule: any = await import(
     /* webpackIgnore: true */ `${STOCKFISH_BASE}/${build}.js`
   ).catch((error) => {

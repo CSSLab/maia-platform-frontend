@@ -1,12 +1,12 @@
 /** @type {import('next').NextConfig} */
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+// eslint-disable-next-line typescript/no-var-requires
 const withTM = require('next-transpile-modules')(['@react-chess/chessground'])
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+// eslint-disable-next-line typescript/no-var-requires
 const { createHash } = require('node:crypto')
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+// eslint-disable-next-line typescript/no-var-requires
 const { readdirSync, readFileSync } = require('node:fs')
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+// eslint-disable-next-line typescript/no-var-requires
 const { join } = require('node:path')
 
 // The engines' files in public/ (Stockfish, ONNX Runtime and the Maia worker)
