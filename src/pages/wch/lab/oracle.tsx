@@ -381,8 +381,9 @@ function OraclePageGame() {
       : LIVE_RATING_BANDS
   // In the browser only when there's no feed for this game, except Maia's
   // read at each rating (the feed has those for the played move only).
+  const browserEngines = !demo && !!live.game && feed.status === 'off'
   const engines = useWchEngines({
-    enabled: !demo && !!live.game && feed.status === 'off',
+    enabled: browserEngines,
     fens: liveFens,
     focusFen,
     timeControl: barTimeControl(live.game?.timeControl ?? null),
@@ -932,7 +933,14 @@ function OraclePageGame() {
       </Head>
       <style>{SIZE_CSS}</style>
       {!demo ? (
-        <MaiaDownloadPrompt engine={maiaEngine} blocking={false} />
+        <MaiaDownloadPrompt
+          engine={maiaEngine}
+          blocking={false}
+          // The 42 MB model only when it's used: in place of a feed, or for
+          // the By rating tab's top moves. With the feed, nothing else needs
+          // it, and every first visit's download was most of the host's bill.
+          wanted={browserEngines || tab === 'rating'}
+        />
       ) : null}
       <main ref={rootRef} className="wch-root w-full pb-10">
         <div className="mx-auto max-w-[640px] xl:hidden">{mobileView}</div>
