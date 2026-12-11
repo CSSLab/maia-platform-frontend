@@ -16,9 +16,12 @@ const POLL_MS = 3000
  * After the game: the research side still rewrites plies (the own search,
  * the bar, a deeper Stockfish), so keep asking now and then.
  */
-const DONE_MS = 60000
+const DONE_MS = 5 * 60000
 /** While the feed isn't there (not live yet, or not for this game). */
 const MISSING_MS = 60000
+/** A tab out of sight doesn't poll; it asks at once when it's seen again. */
+const hidden = () =>
+  typeof document !== 'undefined' && document.visibilityState === 'hidden'
 const ERROR_MS = 15000
 
 export interface FeedState {
@@ -35,7 +38,8 @@ export interface FeedState {
  * plies (the own search, the win-chance bar, a deepening Stockfish), and the
  * API's cursor (the files' change times) brings each rewrite back. When the
  * game ends while we watch, the whole game once more, then a slow look now
- * and then. Also the pre-game bundle: the first of the game id and
+ * and then. Only while the tab is in sight: a hidden tab asks again when it's
+ * seen. Also the pre-game bundle: the first of the game id and
  * `pregameNames` the API has.
  */
 export const useWchFeed = (opts: {
@@ -73,8 +77,27 @@ export const useWchFeed = (opts: {
     // is done.
     let sawLive = false
     let rechecked = false
+    // Out of sight when the next poll came due: poll as soon as it's seen.
+    let parked = false
+    let polling = false
+
+    const schedule = (wait: number) => {
+      if (stopped) return
+      timer = setTimeout(() => {
+        timer = null
+        if (hidden()) parked = true
+        else void poll()
+      }, wait)
+    }
+    const onVisible = () => {
+      if (hidden() || !parked || polling || stopped) return
+      parked = false
+      void poll()
+    }
+    document.addEventListener('visibilitychange', onVisible)
 
     const poll = async () => {
+      polling = true
       let wait = POLL_MS
       try {
         const answer = await fetchFeed(gameId, cursor, controller.signal)
@@ -107,7 +130,8 @@ export const useWchFeed = (opts: {
         setState((s) => ({ ...s, status: s.plies.size ? s.status : 'off' }))
         wait = e instanceof FeedMissing ? MISSING_MS : ERROR_MS
       }
-      if (!stopped) timer = setTimeout(poll, wait)
+      polling = false
+      schedule(wait)
     }
     void poll()
 
@@ -132,6 +156,7 @@ export const useWchFeed = (opts: {
       stopped = true
       controller.abort()
       if (timer) clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [gameId, pregameKey])
 

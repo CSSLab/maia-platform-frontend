@@ -1,6 +1,6 @@
 /*
  * The recap's data, read on the server from the research feed (the page is
- * rebuilt at most once a minute, so visitors never call the feed for it).
+ * rebuilt at most once an hour, so visitors never call the feed for it).
  */
 import type { Pregame } from 'src/components/WCh/feed'
 import {
