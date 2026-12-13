@@ -2,8 +2,8 @@
  * Maia3 Web Worker — runs ONNX inference off the main thread.
  *
  * Messages FROM main thread:
- *   { type: 'init', modelUrl, modelVersion }
- *   { type: 'download' }
+ *   { type: 'init', modelUrl, modelVersion, fallbackUrl? }
+ *   { type: 'download', expectedBytes? }
  *   { type: 'inference', id, tokens, eloSelfs, eloOppos, batchSize }
  *
  * Messages TO main thread:
@@ -68,8 +68,12 @@ const DB_NAME = 'MaiaModels'
 const STORE_NAME = 'models'
 const MODEL_KEY = 'maia-rapid-model'
 
-function isCompatibleModelCache(data, expectedUrl, expectedVersion) {
-  return data.url === expectedUrl && data.version === expectedVersion
+// A saved model is the right one if it has the version asked for, wherever it
+// was downloaded from: the same file is served from more than one place, and
+// moving it must not make every browser download 45 MB again. A different
+// model needs a different version. (Legacy Maia-2 saves have no version.)
+function isCompatibleModelCache(data, expectedVersion) {
+  return data.version === expectedVersion
 }
 
 function openDB() {
@@ -86,7 +90,7 @@ function openDB() {
   })
 }
 
-async function getCachedModel(modelUrl, modelVersion) {
+async function getCachedModel(modelVersion) {
   const db = await openDB()
   const tx = db.transaction([STORE_NAME], 'readonly')
   const store = tx.objectStore(STORE_NAME)
@@ -99,7 +103,7 @@ async function getCachedModel(modelUrl, modelVersion) {
 
   if (!data) return null
 
-  if (!isCompatibleModelCache(data, modelUrl, modelVersion)) {
+  if (!isCompatibleModelCache(data, modelVersion)) {
     const rwTx = db.transaction([STORE_NAME], 'readwrite')
     rwTx.objectStore(STORE_NAME).delete(MODEL_KEY)
     return null
@@ -178,7 +182,83 @@ async function storageEstimate() {
 
 let session = null
 let modelUrl = null
+let fallbackUrl = null
 let modelVersion = null
+
+// Reads the model from one URL, reporting progress. Throws if there is no
+// answer, the answer isn't the file, or the download breaks off.
+async function downloadFrom(url, expectedBytes) {
+  // 'no-cache' revalidates with the server, so a model file replaced at
+  // the same URL (with a bumped modelVersion) is not served stale from
+  // the HTTP cache.
+  const response = await fetch(url, { cache: 'no-cache' })
+  if (!response.ok) throw new Error('Failed to fetch model')
+
+  if (!response.body || typeof response.body.getReader !== 'function') {
+    return new Uint8Array(await response.arrayBuffer())
+  }
+
+  const reader = response.body.getReader()
+  // A compressed response has no usable length, and the bytes read here
+  // are decompressed: use the size the page knows.
+  const contentLength = response.headers.get('Content-Encoding')
+    ? expectedBytes || 0
+    : +(response.headers.get('Content-Length') || 0)
+  const chunks = []
+  let receivedLength = 0
+  let lastReportedProgress = 0
+  let lastReportedAt = 0
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    chunks.push(value)
+    receivedLength += value.length
+
+    if (contentLength > 0) {
+      const currentProgress = Math.min(
+        99,
+        Math.floor((receivedLength / contentLength) * 100),
+      )
+      const now = Date.now()
+      if (
+        currentProgress > lastReportedProgress &&
+        now - lastReportedAt >= 250
+      ) {
+        postMessage({ type: 'progress', progress: currentProgress })
+        lastReportedProgress = currentProgress
+        lastReportedAt = now
+      }
+    }
+  }
+
+  const buffer = new Uint8Array(receivedLength)
+  let position = 0
+  for (const chunk of chunks) {
+    buffer.set(chunk, position)
+    position += chunk.length
+  }
+  return buffer
+}
+
+// The model from modelUrl, or, if it can't be had there, from fallbackUrl
+// (the site's own copy, for when the model's host is down or blocked).
+// Returns the bytes and the URL they came from.
+async function downloadModel(expectedBytes) {
+  try {
+    return {
+      buffer: await downloadFrom(modelUrl, expectedBytes),
+      url: modelUrl,
+    }
+  } catch (error) {
+    if (!fallbackUrl || fallbackUrl === modelUrl) throw error
+    postMessage({ type: 'progress', progress: 0 })
+    return {
+      buffer: await downloadFrom(fallbackUrl, expectedBytes),
+      url: fallbackUrl,
+    }
+  }
+}
 
 // 'basic' graph optimisation, not the default 'all': on 157 positions of two
 // real games at all 21 ratings, 'basic' gave exactly the unoptimised model's
@@ -202,10 +282,11 @@ self.onmessage = async (e) => {
     switch (msg.type) {
       case 'init': {
         modelUrl = msg.modelUrl
+        fallbackUrl = msg.fallbackUrl || null
         modelVersion = msg.modelVersion
         postMessage({ type: 'status', status: 'loading' })
 
-        const buffer = await getCachedModel(modelUrl, modelVersion)
+        const buffer = await getCachedModel(modelVersion)
         if (buffer) {
           await initSession(buffer)
           postMessage({ type: 'status', status: 'ready' })
@@ -218,67 +299,12 @@ self.onmessage = async (e) => {
       case 'download': {
         postMessage({ type: 'status', status: 'downloading' })
         postMessage({ type: 'progress', progress: 0 })
-        // 'no-cache' revalidates with the server, so a model file replaced at
-        // the same URL (with a bumped modelVersion) is not served stale from
-        // the HTTP cache.
-        const response = await fetch(modelUrl, { cache: 'no-cache' })
-        if (!response.ok) throw new Error('Failed to fetch model')
-
-        let buffer
-
-        if (response.body && typeof response.body.getReader === 'function') {
-          const reader = response.body.getReader()
-          // A compressed response has no usable length, and the bytes read here
-          // are decompressed: use the size the page knows.
-          const contentLength = response.headers.get('Content-Encoding')
-            ? msg.expectedBytes || 0
-            : +(response.headers.get('Content-Length') || 0)
-          const chunks = []
-          let receivedLength = 0
-          let lastReportedProgress = 0
-          let lastReportedAt = 0
-
-          while (true) {
-            const { done, value } = await reader.read()
-            if (done) break
-            chunks.push(value)
-            receivedLength += value.length
-
-            if (contentLength > 0) {
-              const currentProgress = Math.min(
-                99,
-                Math.floor((receivedLength / contentLength) * 100),
-              )
-              const now = Date.now()
-              if (
-                currentProgress > lastReportedProgress &&
-                now - lastReportedAt >= 250
-              ) {
-                postMessage({ type: 'progress', progress: currentProgress })
-                lastReportedProgress = currentProgress
-                lastReportedAt = now
-              }
-            }
-          }
-
-          buffer = new Uint8Array(receivedLength)
-          let position = 0
-          for (const chunk of chunks) {
-            buffer.set(chunk, position)
-            position += chunk.length
-          }
-        } else {
-          buffer = new Uint8Array(await response.arrayBuffer())
-        }
+        const { buffer, url } = await downloadModel(msg.expectedBytes)
 
         // Maia still works on this page if saving fails, but it will be
         // needed again on the next.
         try {
-          const blobRefused = await storeModel(
-            modelUrl,
-            modelVersion,
-            buffer.buffer,
-          )
+          const blobRefused = await storeModel(url, modelVersion, buffer.buffer)
           if (blobRefused) {
             postMessage({ type: 'stored-as-bytes', message: blobRefused })
           }
