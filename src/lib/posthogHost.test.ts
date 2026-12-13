@@ -28,10 +28,25 @@ describe('pickPostHogHost', () => {
       DIRECT_POSTHOG_HOST,
     )
     expect(DIRECT_POSTHOG_HOST).toBe('https://dock2.csslab.ca/ingest')
-    // The file PostHog itself starts with, from that host.
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(fetchMock.mock.calls[0][0]).toBe(
+    // Two files PostHog loads as it starts, one from each host behind the
+    // route.
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       'https://dock2.csslab.ca/ingest/array/phc_test/config.js',
+      'https://dock2.csslab.ca/ingest/static/web-vitals.js',
+    ])
+  })
+
+  it("uses the site's route when PostHog's scripts are refused there", async () => {
+    // Its scripts come from another host than its API, behind the same
+    // route: that one answered 403 while the API's answered.
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes('/static/') ? { ok: false, status: 403 } : { ok: true },
+      ),
+    )
+
+    await expect(pickPostHogHost(TOKEN, 'production', '')).resolves.toBe(
+      SITE_POSTHOG_HOST,
     )
   })
 
