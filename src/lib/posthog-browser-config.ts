@@ -75,6 +75,8 @@ export const browserPostHogConfig: Pick<
   | 'ui_host'
 > = {
   // Through the rewrites in next.config.js, so ad blockers don't drop events.
+  // The live site replaces this with the API host's route when that one
+  // answers (src/lib/posthogHost), which the site's host doesn't bill for.
   api_host: '/ingest',
   ui_host: 'https://us.posthog.com',
   defaults: '2025-05-24',
