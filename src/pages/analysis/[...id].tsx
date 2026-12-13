@@ -865,6 +865,12 @@ const Analysis: React.FC<Props> = ({
   // The move marks everywhere else (practical LOG §98: other games,
   // variations, Lichess games without clocks, the bars switched off): the same
   // marks, their practical part from the any-position bar at that rating.
+  // Only for the moves into and out of the position on screen. Pricing the
+  // rest of the game in the background (as desktops did) was one request for
+  // every position of every game opened, 76 in the first half minute of one
+  // game with nobody stepping through it: about 740,000 a day, 43% of the
+  // site's requests. A move further away keeps its plain ? or ?? (or no mark)
+  // until the visitor reaches it, when ?! and !? are worked out, as on phones.
   const coveredByPlayers = useCallback(
     (node: GameNode) => humanBarsOnPage && mainlineIndex.has(node),
     [humanBarsOnPage, mainlineIndex],
@@ -875,7 +881,7 @@ const Analysis: React.FC<Props> = ({
     anyPositionRating,
     anyPositionTimeControl,
     analysisEnabled && !controller.learnFromMistakes.state.isActive,
-    !isPhone(),
+    false,
     coveredByPlayers,
     anyPosition.expected,
   )
