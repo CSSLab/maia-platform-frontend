@@ -10,6 +10,7 @@ import {
   protectMaiaModel,
   takeLostMaiaModelAge,
 } from 'src/lib/engine/maiaDownloadPrompt'
+import { API_HOST } from 'src/api/utils'
 import Maia from '../lib/engine/maia'
 import { MaiaStatus, MaiaEngine } from 'src/types'
 import React, {
@@ -32,6 +33,24 @@ const MAIA_LOADING_TOAST_DELAY_MS = 800
  */
 export const MAIA_MODEL_VERSION =
   process.env.NEXT_PUBLIC_MAIA_MODEL_VERSION ?? '3.1'
+
+/** The site's own copy of the Maia file (public/maia3). */
+const SITE_MODEL_URL = '/maia3/maia3_simplified.onnx'
+
+/**
+ * Where browsers download the Maia file (45.7 MB, once each). In production,
+ * from the API's host, which holds the same file under its version and sits
+ * behind Cloudflare's cache: from the site itself, on Vercel, the downloads
+ * were about 40 GB a day, more than the plan's whole transfer allowance.
+ * Elsewhere (next dev), the site's copy, which is also the fallback when the
+ * host can't be reached or doesn't have this version. A saved model is kept
+ * whichever of them it came from.
+ */
+const MAIA_MODEL_URL =
+  process.env.NEXT_PUBLIC_MAIA_MODEL_URL ??
+  (process.env.NODE_ENV === 'production'
+    ? `${API_HOST}/models/maia3-${MAIA_MODEL_VERSION}.onnx.bin`
+    : SITE_MODEL_URL)
 
 export const MaiaEngineContext = React.createContext<MaiaEngine>({
   maia: undefined,
@@ -59,9 +78,8 @@ export const MaiaEngineContextProvider: React.FC<{ children: ReactNode }> = ({
 
   const maia = useMemo(() => {
     const model = new Maia({
-      model:
-        process.env.NEXT_PUBLIC_MAIA_MODEL_URL ??
-        '/maia3/maia3_simplified.onnx',
+      model: MAIA_MODEL_URL,
+      fallbackModel: SITE_MODEL_URL,
       modelVersion: MAIA_MODEL_VERSION,
       setStatus: setStatus,
       setProgress: setProgress,

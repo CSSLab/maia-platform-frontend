@@ -12,12 +12,16 @@ interface ModelStorage {
 
 const MODEL_STORAGE_KEY = 'maia-rapid-model'
 
+/**
+ * A saved model is the right one if it has the version asked for, wherever
+ * it was downloaded from (as in public/maia-worker.js): the same file is
+ * served from more than one place.
+ */
 function isCompatibleModelCache(
   modelData: ModelStorage,
-  modelUrl: string,
   modelVersion: string,
 ): boolean {
-  return modelData.version === modelVersion && modelData.url === modelUrl
+  return modelData.version === modelVersion
 }
 
 export class MaiaModelStorage {
@@ -117,20 +121,18 @@ export class MaiaModelStorage {
         return null
       }
 
-      // Maia cache records must match both the expected model version and URL.
+      // Maia cache records must match the expected model version.
       // Legacy Maia-2 downloads may not include a version field; treating those
       // as incompatible forces the download modal to appear instead of leaving
       // analysis in a broken "loaded old model" state.
-      if (!isCompatibleModelCache(modelData, modelUrl, modelVersion)) {
+      if (!isCompatibleModelCache(modelData, modelVersion)) {
         console.log(
           'Storage: Cached Maia model is incompatible, clearing old cache',
         )
-        console.log('Storage: Cached URL:', modelData.url || '(missing)')
         console.log(
           'Storage: Cached version:',
           modelData.version || '(missing)',
         )
-        console.log('Storage: Required URL:', modelUrl)
         console.log('Storage: Required version:', modelVersion)
         await this.deleteModel()
         return null

@@ -24,6 +24,8 @@ class Tensor {
 
 interface MaiaOptions {
   model: string
+  /** Where to download the model if `model` can't be reached. */
+  fallbackModel?: string
   modelVersion: string
   setStatus: (status: MaiaStatus) => void
   setProgress: (progress: number) => void
@@ -81,8 +83,11 @@ interface QueuedInference extends PendingInference {
 
 const abortError = () => new DOMException('Inference aborted', 'AbortError')
 
-/** maia3_simplified.onnx, which is sent compressed and so without a length. */
-const MAIA_MODEL_BYTES = 45_683_686
+/**
+ * maia3_simplified.onnx's size, for the download's progress where the file
+ * is sent compressed and so without a length (the site's own copy).
+ */
+const MAIA_MODEL_BYTES = 45_683_801
 
 /**
  * Starting ONNX Runtime reserves a shared WebAssembly memory of up to 4 GB.
@@ -224,7 +229,13 @@ class Maia {
       this.inFlightId = null
     }
 
-    this.worker.postMessage({ type: 'init', modelUrl, modelVersion })
+    const fallbackUrl = this.options.fallbackModel
+    this.worker.postMessage({
+      type: 'init',
+      modelUrl,
+      modelVersion,
+      ...(fallbackUrl && fallbackUrl !== modelUrl ? { fallbackUrl } : {}),
+    })
   }
 
   /**

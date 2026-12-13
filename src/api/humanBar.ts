@@ -8,6 +8,8 @@ import {
   OpeningBook,
 } from 'src/types'
 
+import { API_HOST } from './utils'
+
 /** The bars of a few positions take well under a second; allow for a busy server. */
 export const HUMAN_BAR_REQUEST_TIMEOUT_MS = 60000
 /** How long a player's Lichess profile may take before the bars go on without the players' form. */
@@ -15,7 +17,8 @@ export const LICHESS_PROFILE_TIMEOUT_MS = 5000
 
 /**
  * Base URL of the human bars, without a trailing slash: the Maia backend's
- * /api/v1/human-bars (the site reaches it through its own /api), set in
+ * /api/v1/human-bars (through the site's own /api; in production the
+ * requests go to the API's host directly, see barsFetch), set in
  * NEXT_PUBLIC_HUMAN_BAR_URL; development builds fall back to the local mock
  * (src/pages/api/human-bar-mock). Null means the feature is off.
  */
@@ -24,6 +27,58 @@ export const getHumanBarBaseUrl = (): string | null => {
   if (configured) return configured.replace(/\/+$/, '')
   if (process.env.NODE_ENV !== 'production') return '/api/human-bar-mock'
   return null
+}
+
+/** How long the site's proxy is used after a direct request could not be made. */
+export const HUMAN_BAR_DIRECT_RETRY_MS = 10 * 60 * 1000
+
+/**
+ * The same bars on the API's own host, for a base URL that goes through the
+ * site's /api proxy, in production; null otherwise (next dev, the mock, a
+ * base URL that is already another host).
+ */
+export const directHumanBarUrl = (
+  baseUrl: string,
+  env: string | undefined = process.env.NODE_ENV,
+): string | null =>
+  env === 'production' && baseUrl.startsWith('/api/v1/')
+    ? `${API_HOST}${baseUrl}`
+    : null
+
+let proxyUntil = 0
+
+/** For tests: forget that a direct request failed. */
+export const resetHumanBarRoute = () => {
+  proxyUntil = 0
+}
+
+/**
+ * A request to the bars: straight to the API's host where there is one
+ * (directHumanBarUrl), else through the site's proxy. Through the proxy,
+ * Vercel billed each of these and its body (Maia's outputs for every
+ * position of every game opened: most of the site's requests), and the API
+ * lets any site ask. If the direct request can't be made (a network or CORS
+ * failure, not an answer: a blocked host, a challenge page), the proxy is
+ * asked, and if it answers, it is used for the next ten minutes. If it
+ * doesn't either, the visitor is offline and nothing is learned.
+ */
+const barsFetch = async (
+  baseUrl: string,
+  path: string,
+  init: RequestInit,
+): Promise<Response> => {
+  const direct = directHumanBarUrl(baseUrl)
+  if (!direct || Date.now() < proxyUntil) {
+    return fetch(`${baseUrl}${path}`, init)
+  }
+  try {
+    return await fetch(`${direct}${path}`, init)
+  } catch (error) {
+    if (init.signal?.aborted) throw error
+    const res = await fetch(`${baseUrl}${path}`, init)
+    proxyUntil = Date.now() + HUMAN_BAR_DIRECT_RETRY_MS
+    return res
+  }
 }
 
 const LICHESS_USERNAME = /^[A-Za-z0-9_-]{1,30}$/
@@ -102,7 +157,7 @@ const post = async <T>(path: string, body: unknown): Promise<T> => {
     HUMAN_BAR_REQUEST_TIMEOUT_MS,
   )
   try {
-    const res = await fetch(`${baseUrl}${path}`, {
+    const res = await barsFetch(baseUrl, path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -191,8 +246,9 @@ export const fetchOpeningBook = async (
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const res = await fetch(
-      `${baseUrl}/v1/book?${new URLSearchParams({ fen })}`,
+    const res = await barsFetch(
+      baseUrl,
+      `/v1/book?${new URLSearchParams({ fen })}`,
       { signal: controller.signal },
     )
     if (!res.ok) return null
