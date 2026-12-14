@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable typescript/no-explicit-any */
 import { buildUrl } from './utils'
 import { fetchAsGuest } from './guest'
 import { MoveValueMapping, GameTree } from 'src/types'

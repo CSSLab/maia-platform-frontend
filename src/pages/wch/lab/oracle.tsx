@@ -419,7 +419,7 @@ function OraclePageGame() {
             tree,
           ),
     // engines.version: the engines' results change in place.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react/exhaustive-deps
     [
       demo,
       live.game,
@@ -742,7 +742,7 @@ function OraclePageGame() {
     if (feedOn && ply?.ratingShares)
       return [{ san: ply.san, shares: ply.ratingShares, played: true }]
     return null
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react/exhaustive-deps
   }, [demo, panelCands, panelFen, engines.version, feedOn, ply])
 
   const startsNote =
@@ -1234,7 +1234,7 @@ const PlayerRow: React.FC<{
   const p = FIDE[id]
   return (
     <div className="flex items-center gap-3 px-3 py-2.5">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {/* eslint-disable-next-line nextjs/no-img-element */}
       <img
         src={p.photo}
         alt={p.name}
@@ -1303,7 +1303,7 @@ const useKeepInView = (
       gone = true
       ro.disconnect()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react/exhaustive-deps
   }, deps)
 }
 
@@ -2856,7 +2856,7 @@ const GameStory: React.FC<{
           className="group mb-3 flex items-center gap-3 rounded-md p-1.5 pr-3 transition hover:brightness-110"
           style={{ background: MAIA }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {/* eslint-disable-next-line nextjs/no-img-element */}
           <img
             src={report.image}
             alt=""
@@ -3501,7 +3501,7 @@ const PlayerHalf: React.FC<{
         alignRight ? 'flex-row-reverse text-right' : ''
       }`}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {/* eslint-disable-next-line nextjs/no-img-element */}
       <img
         src={p.photo}
         alt={p.name}

@@ -1,0 +1,57 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "oxc", "react", "jsx-a11y", "import", "nextjs"],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "react/exhaustive-deps": "off",
+    "typescript/no-explicit-any": "off",
+    "no-unused-expressions": "off",
+    "no-unused-vars": "off",
+    "nextjs/no-html-link-for-pages": "off",
+    "import/no-named-as-default": "off",
+    "nextjs/no-img-element": "off",
+    "nextjs/no-page-custom-font": "off",
+    "nextjs/no-duplicate-head": "off",
+    "nextjs/no-typos": "off",
+    "nextjs/no-before-interactive-script-outside-document": "off",
+    "nextjs/no-styled-jsx-in-document": "off",
+    "nextjs/no-head-import-in-document": "off",
+    "react/no-this-in-sfc": "off",
+    "react/set-state-in-effect": "off",
+    "react/refs": "off",
+    "react/immutability": "off",
+    "react/purity": "off",
+    "react/preserve-manual-memoization": "off",
+    "react/static-components": "off",
+    "react/globals": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/control-has-associated-label": "off",
+    "jsx-a11y/no-static-element-interactions": "off",
+    "jsx-a11y/click-events-have-key-events": "off",
+    "jsx-a11y/no-noninteractive-element-interactions": "off",
+    "no-unassigned-vars": "off",
+    "no-cond-assign": "off",
+    "no-useless-escape": "off",
+    "no-self-assign": "off",
+    "no-useless-catch": "off",
+    "no-useless-rename": "off",
+    "no-unused-labels": "off",
+    "no-unsafe-optional-chaining": "off",
+    "no-unsafe-finally": "off"
+  },
+  "overrides": [
+    {
+      "files": ["*.js"],
+      "rules": {
+        "typescript/no-var-requires": "off"
+      }
+    }
+  ],
+  "ignorePatterns": ["next-env.d.ts", ".next/**"],
+  "env": {
+    "builtin": true
+  }
+}

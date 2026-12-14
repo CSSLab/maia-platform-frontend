@@ -1,4 +1,4 @@
-/* eslint-disable @next/next/no-img-element */
+/* eslint-disable nextjs/no-img-element */
 /* eslint-disable jsx-a11y/alt-text */
 import { useState } from 'react'
 import { usePostGameCtas } from 'src/hooks/usePostGameCtas'

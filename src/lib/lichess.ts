@@ -118,7 +118,7 @@ const readPgnMoves = (pgn: string) => {
     .replace(/\{[^}]*\}/g, ' ')
     .replace(/;[^\n]*/g, ' ')
     .replace(/\$\d+/g, ' ')
-  for (let previous = ''; previous !== text; ) {
+  for (let previous = ''; previous !== text;) {
     previous = text
     text = text.replace(/\([^()]*\)/g, ' ')
   }

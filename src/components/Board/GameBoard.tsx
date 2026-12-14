@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable typescript/no-explicit-any */
 import { Chess } from 'chess.ts'
 import { useSound } from 'src/hooks/useSound'
 import { defaults } from 'chessground/state'

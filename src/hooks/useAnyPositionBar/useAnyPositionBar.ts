@@ -242,7 +242,7 @@ export const useAnyPositionBar = (
       if (timer !== undefined) clearTimeout(timer)
     }
     // `site` is read through siteStage: a deeper eval within a stage isn't asked for again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react/exhaustive-deps
   }, [key, siteStage, searchHere, maiaReady, maia.maia, timeControl, rating])
 
   const entry = key ? bars.get(key) : undefined

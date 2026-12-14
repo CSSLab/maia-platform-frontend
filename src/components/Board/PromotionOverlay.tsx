@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable typescript/no-explicit-any */
 import { useContext } from 'react'
 
 import { Color } from 'src/types'
@@ -43,7 +43,7 @@ export const PromotionOverlay: React.FC<Props> = ({
                 onClick={() => onPlayerSelectPromotion(piece)}
                 className="flex h-16 w-16 items-center justify-center bg-glass-strong hover:bg-glass-stronger"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {/* eslint-disable-next-line nextjs/no-img-element */}
                 <img
                   className="h-16 w-16"
                   src={`/assets/pieces/${asset}.svg`}

@@ -406,7 +406,7 @@ export const useAnyPositionMarks = (
       )
     },
     // revision: the priced moves change in place.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react/exhaustive-deps
     [on, rating, timeControl, revision],
   )
 

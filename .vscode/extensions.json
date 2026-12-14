@@ -1,7 +1,3 @@
 {
-  "recommendations": [
-    "dbaeumer.vscode-eslint",
-    "esbenp.prettier-vscode",
-    "silvenon.mdx"
-  ]
+  "recommendations": ["oxc.oxc-vscode", "silvenon.mdx"]
 }

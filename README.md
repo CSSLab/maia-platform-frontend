@@ -140,24 +140,25 @@ Before contributing to the Maia Chess Platform, please review these guidelines t
 
 The project uses automated code formatting and linting to maintain consistency:
 
-- **ESLint**: Configured with Next.js, TypeScript, and Prettier integration
-- **Prettier**: Enforces consistent formatting with the following settings:
+- **Oxlint**: Configured in `.oxlintrc.json` with the Next.js, TypeScript, React, jsx-a11y, and import plugins
+- **Oxfmt**: Enforces consistent formatting (configured in `.oxfmtrc.json`) with the following settings:
   - No semicolons (`semi: false`)
   - Single quotes (`singleQuote: true`)
   - 2-space indentation (`tabWidth: 2`)
-  - Automatic Tailwind CSS class sorting
+  - 80 character print width (`printWidth: 80`)
+  - Automatic Tailwind CSS class sorting (`sortTailwindcss`)
 
 ### Development Workflow
 
 1. **Setup**: Install recommended VS Code extensions for optimal development experience:
 
-   - `dbaeumer.vscode-eslint`
-   - `esbenp.prettier-vscode`
+   - `oxc.oxc-vscode`
    - `silvenon.mdx`
 
-2. **Code Quality**: Run linting before committing:
+2. **Code Quality**: Run linting and formatting before committing:
    ```bash
    npm run lint
+   npm run format
    ```
 
 ### Code Conventions

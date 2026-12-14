@@ -223,7 +223,7 @@ export default async function handler(req: NextRequest) {
                       />
                     ) : null}
                     {uri ? (
-                      // eslint-disable-next-line @next/next/no-img-element
+                      // eslint-disable-next-line nextjs/no-img-element
                       <img
                         src={uri}
                         width={SQ}
@@ -298,7 +298,7 @@ export default async function handler(req: NextRequest) {
             }}
           >
             {logo ? (
-              // eslint-disable-next-line @next/next/no-img-element
+              // eslint-disable-next-line nextjs/no-img-element
               <img
                 src={logo}
                 width={55}
@@ -505,7 +505,7 @@ export default async function handler(req: NextRequest) {
         }}
       >
         {logo ? (
-          // eslint-disable-next-line @next/next/no-img-element
+          // eslint-disable-next-line nextjs/no-img-element
           <img
             src={logo}
             width={55}

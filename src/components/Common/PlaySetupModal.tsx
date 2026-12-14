@@ -300,7 +300,7 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
     setMaiaVersion(state.maiaVersion)
     setFen(state.fen)
     // Once, on mounting: later prop changes remount the dialog (/play's key).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react/exhaustive-deps
   }, [])
 
   const [openMoreOptions, setMoreOptionsOpen] = useState<boolean>(true)

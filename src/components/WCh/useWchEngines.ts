@@ -209,7 +209,7 @@ export const useWchEngines = (opts: {
       stopped = true
       controller.abort()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react/exhaustive-deps
   }, [enabled, fensKey, focusFen, maiaReady, timeControl])
 
   // The position on screen, at each rating.
@@ -235,7 +235,7 @@ export const useWchEngines = (opts: {
         // Stopped, or Maia failed: the tab says what it has.
       })
     return () => controller.abort()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react/exhaustive-deps
   }, [ratingFen, ratingBands.join(','), maiaReady])
 
   // The position on screen: every legal move searched.
@@ -274,7 +274,7 @@ export const useWchEngines = (opts: {
       stopped = true
       stockfish.stopEvaluation()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react/exhaustive-deps
   }, [enabled, focusFen, stockfish.status])
 
   return {

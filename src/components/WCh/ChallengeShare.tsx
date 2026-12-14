@@ -129,7 +129,7 @@ export const ChallengeShareModal: React.FC<{
   useEffect(() => {
     trackWchChallengeShareOpened({ round, from, has_result: !!game })
     // Once per opening.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react/exhaustive-deps
   }, [])
   const [mode, setMode] = useState<Mode>(game ? 'result' : 'challenge')
   const [copied, setCopied] = useState(false)

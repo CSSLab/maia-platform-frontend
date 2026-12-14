@@ -3,7 +3,7 @@ import type { Color } from 'src/types'
 import { Chess } from 'chess.ts'
 
 declare module 'react' {
-  // eslint-disable-next-line @typescript-eslint/no-namespace
+  // eslint-disable-next-line typescript/no-namespace
   namespace JSX {
     interface IntrinsicElements {
       piece: React.DetailedHTMLProps<

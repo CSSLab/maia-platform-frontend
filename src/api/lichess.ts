@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable typescript/no-explicit-any */
 import { readLichessStream } from 'src/lib'
 import { StreamedGame, StreamedMove } from 'src/types'
 import {
