@@ -4,6 +4,7 @@ import {
   BlunderMeter,
   MovesByRating,
   AnalysisSidebar,
+  ratingOfModel,
 } from '../Analysis'
 import { GameNode } from 'src/types'
 import { GameTree } from 'src/types/tree'
@@ -215,6 +216,7 @@ export const OpeningDrillAnalysis: React.FC<Props> = ({
             positionKey={
               analysisEnabled ? analysisController.currentNode?.fen : undefined
             }
+            selectedRating={ratingOfModel(analysisController.currentMaiaModel)}
           />
           {!analysisEnabled && (
             <div className="absolute inset-0 z-10 flex items-center justify-center bg-backdrop/90 backdrop-blur-sm">
