@@ -204,7 +204,7 @@ export const OpeningDrillAnalysis: React.FC<Props> = ({
           )}
         </div>
 
-        <div className="relative">
+        <div className="relative h-64">
           <MovesByRating
             moves={
               analysisEnabled ? analysisController.movesByRating : undefined

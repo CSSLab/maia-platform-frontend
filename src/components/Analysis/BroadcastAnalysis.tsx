@@ -1264,7 +1264,7 @@ export const BroadcastAnalysis: React.FC<Props> = ({
                 />
               </div>
 
-              <div className="relative">
+              <div className="relative h-64">
                 <MovesByRating
                   moves={analysisController.movesByRating}
                   colorSanMapping={analysisController.colorSanMapping}
