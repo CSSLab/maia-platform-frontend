@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 
 interface Props {
   // No game behind the link, rather than the server failing.

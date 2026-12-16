@@ -1,6 +1,6 @@
 /* eslint-disable jsx-a11y/no-static-element-interactions */
 /* eslint-disable jsx-a11y/click-events-have-key-events */
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import { LichessSignInButton } from 'src/components/Common/LichessSignInButton'
 import { ConnectButtonSlot } from 'src/components/Common/ConnectButtonSlot'
 import Image from 'next/image'

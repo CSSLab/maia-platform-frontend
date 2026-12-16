@@ -1,7 +1,7 @@
 import Head from 'next/head'
 import type { GetStaticProps } from 'next'
 import dynamic from 'next/dynamic'
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import { useRouter } from 'next/router'
 import { useEffect, useMemo, useState } from 'react'
 

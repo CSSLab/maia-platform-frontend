@@ -3,7 +3,7 @@
  * one playable and shareable), the match so far, the openings to drill, and
  * what the players' own models expect next.
  */
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import type { Key } from 'chessground/types'
 import { useEffect, useState } from 'react'
 

@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import { useContext, ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import { useInView } from 'react-intersection-observer'

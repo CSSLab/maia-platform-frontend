@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import { useCallback, useEffect, useRef, useState, useContext } from 'react'
 
 import { PlayerStats } from 'src/types'

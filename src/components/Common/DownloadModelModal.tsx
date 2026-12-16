@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import { motion } from 'framer-motion'
 import { useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import { MAIA_DOWNLOAD_MB } from 'src/constants/common'

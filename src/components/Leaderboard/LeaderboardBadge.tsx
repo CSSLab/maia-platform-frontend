@@ -1,5 +1,5 @@
 import React from 'react'
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import { motion } from 'framer-motion'
 import { LeaderboardStatus, GameType } from 'src/types'
 

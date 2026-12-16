@@ -1,5 +1,5 @@
 import Head from 'next/head'
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import React from 'react'
 
 import { DIRECTIONS, LabBar } from 'src/components/WCh/ui'

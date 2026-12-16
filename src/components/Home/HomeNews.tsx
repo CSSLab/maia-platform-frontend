@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import { useContext } from 'react'
 
 import { NewsItem } from 'src/types'

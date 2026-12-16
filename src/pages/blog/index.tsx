@@ -1,5 +1,5 @@
 import Head from 'next/head'
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import { Post } from 'src/types'
 import { getSortedPostsData } from 'src/lib/blog/posts'
 

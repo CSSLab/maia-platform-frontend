@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import { useRouter } from 'next/router'
 import { useEffect, useRef } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
