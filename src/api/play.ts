@@ -112,7 +112,7 @@ export const fetchOpeningBookMoves = async (fen: string) => {
   return res.json()
 }
 
-export const fetchPlayPlayerStats = async () => {
+const loadPlayPlayerStats = async () => {
   const res = await fetch(buildUrl('play/get_player_stats'))
   const data = await res.json()
   return {
@@ -132,6 +132,39 @@ export const fetchPlayPlayerStats = async () => {
     handProvisional: data.hand_provisional === true,
     brainProvisional: data.brain_provisional === true,
   }
+}
+
+/** How long one answer of fetchPlayPlayerStats is used. */
+export const PLAY_STATS_REUSE_MS = 30 * 1000
+
+let playStats:
+  | { at: number; answer: ReturnType<typeof loadPlayPlayerStats> }
+  | undefined
+
+/**
+ * The player's games and ratings against Maia. The play pages ask as the
+ * board is drawn, and the board is drawn afresh about four times as a game
+ * starts (its state, then its id, arrive from the server), so this was asked
+ * four times per game, each one billed by the site's host. Those boards
+ * share one answer: for half a minute, or until a game ends on this page
+ * (forgetPlayPlayerStats), which changes the numbers.
+ */
+export const fetchPlayPlayerStats = () => {
+  if (playStats && Date.now() - playStats.at < PLAY_STATS_REUSE_MS) {
+    return playStats.answer
+  }
+  const answer = loadPlayPlayerStats()
+  playStats = { at: Date.now(), answer }
+  // A failure is not kept: the next board asks again.
+  answer.catch(() => {
+    if (playStats?.answer === answer) playStats = undefined
+  })
+  return answer
+}
+
+/** A game ended, so the numbers have changed: the next board asks again. */
+export const forgetPlayPlayerStats = () => {
+  playStats = undefined
 }
 
 /** How strong Maia felt for its rating. */

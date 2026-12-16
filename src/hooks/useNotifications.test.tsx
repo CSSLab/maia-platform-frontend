@@ -57,7 +57,7 @@ describe('the unread count', () => {
     expect(api.count).toHaveBeenCalledTimes(1)
   })
 
-  it('uses an answer from the last ten minutes instead of asking again', async () => {
+  it('uses an answer from the last half hour instead of asking again', async () => {
     api.count.mockResolvedValue(2)
     const first = renderHook(() => useNotifications(clientId))
     await waitFor(() => expect(first.result.current.unreadCount).toBe(2))

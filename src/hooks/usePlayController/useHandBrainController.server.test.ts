@@ -33,6 +33,7 @@ jest.mock('src/api', () => ({
   fetchMaiaMove: (...args: unknown[]) => fetchMaiaMove(...args),
   logGameMove: (...args: unknown[]) => logGameMove(...args),
   fetchPlayPlayerStats: jest.fn(),
+  forgetPlayPlayerStats: jest.fn(),
 }))
 jest.mock('src/api/serverGames', () => {
   class ServerGameConflict extends Error {
