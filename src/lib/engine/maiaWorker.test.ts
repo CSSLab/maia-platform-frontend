@@ -3,6 +3,7 @@
  * (IndexedDB, fetch, ONNX Runtime): which saved model it accepts, and where
  * it downloads the model from.
  */
+import { createHash, webcrypto } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -15,7 +16,12 @@ const SITE_URL = '/maia3/maia3_simplified.onnx'
 const HOST_URL = 'https://dock2.csslab.ca/models/maia3-3.1.onnx.bin'
 const MODEL_KEY = 'maia-rapid-model'
 
-type Posted = { type: string; status?: string; message?: string }
+type Posted = {
+  type: string
+  status?: string
+  message?: string
+  reason?: string
+}
 type Saved = { id: string; url?: string; version?: string; data: unknown }
 
 class FakeBlob {
@@ -91,7 +97,7 @@ const startWorker = (records: Map<string, Saved>, fetchMock: jest.Mock) => {
     onmessage?: (e: { data: unknown }) => Promise<void>
   } = { location: { href: 'https://www.maiachess.com/v/abc/maia-worker.js' } }
   const ort = {
-    env: { wasm: {} },
+    env: { wasm: {} as { wasmBinary?: ArrayBuffer } },
     InferenceSession: {
       create: jest.fn(async () => ({ release: () => undefined })),
     },
@@ -106,6 +112,7 @@ const startWorker = (records: Map<string, Saved>, fetchMock: jest.Mock) => {
     'postMessage',
     'WebAssembly',
     'Blob',
+    'crypto',
     SOURCE,
   )(
     self,
@@ -116,13 +123,14 @@ const startWorker = (records: Map<string, Saved>, fetchMock: jest.Mock) => {
     (message: Posted) => posted.push(message),
     { Memory: function Memory() {} },
     FakeBlob,
+    webcrypto,
   )
   const send = (data: unknown) => self.onmessage!({ data })
   const statuses = () =>
     posted.filter((m) => m.type === 'status').map((m) => m.status)
   const errors = () =>
     posted.filter((m) => m.type === 'error').map((m) => m.message)
-  return { send, statuses, errors, ort }
+  return { send, statuses, errors, ort, posted }
 }
 
 const saved = (over: Partial<Saved> = {}): Map<string, Saved> =>
@@ -242,5 +250,106 @@ describe('the Maia worker', () => {
     expect(both.urls).toEqual([HOST_URL, SITE_URL])
     expect(both.worker.errors()).toEqual(['Failed to fetch model'])
     expect(both.worker.statuses()).not.toContain('ready')
+  })
+
+  describe("ONNX Runtime's WebAssembly", () => {
+    const WASM = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])
+    const runtimeFile = {
+      url: 'https://dock2.csslab.ca/engine/ort-wasm-simd-threaded.0123456789ab.bin',
+      sha256: createHash('sha256').update(WASM).digest('hex'),
+    }
+    // A saved model, so the worker starts the runtime at once.
+    const start = async (fetchMock: jest.Mock, file: unknown = runtimeFile) => {
+      const worker = startWorker(saved(), fetchMock)
+      await worker.send({
+        type: 'init',
+        modelUrl: HOST_URL,
+        modelVersion: '3.1',
+        runtimeFile: file,
+      })
+      return worker
+    }
+    const failures = (worker: { posted: Posted[] }) =>
+      worker.posted
+        .filter((m) => m.type === 'runtime-file-failed')
+        .map((m) => m.reason)
+
+    it("comes from the API's host, before the runtime starts", async () => {
+      const fetchMock: jest.Mock = jest.fn(async () => fileAnswer(WASM))
+      const worker = await start(fetchMock)
+
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        runtimeFile.url,
+      ])
+      expect(new Uint8Array(worker.ort.env.wasm.wasmBinary!)).toEqual(WASM)
+      // The runtime, then the model.
+      expect(worker.ort.InferenceSession.create).toHaveBeenCalledTimes(2)
+      expect(worker.statuses()).toEqual(['loading', 'ready'])
+      expect(failures(worker)).toEqual([])
+    })
+
+    it("is left to the runtime's own fetch when the page names none", async () => {
+      const fetchMock = jest.fn()
+      const worker = await start(fetchMock, null)
+
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(worker.ort.env.wasm.wasmBinary).toBeUndefined()
+      expect(worker.statuses()).toEqual(['loading', 'ready'])
+    })
+
+    it.each([
+      [
+        'another file',
+        async () => fileAnswer(new Uint8Array([1, 2, 3])),
+        'hash',
+      ],
+      ['no such file', async () => ({ ok: false, status: 404 }), 'http_404'],
+      [
+        'no answer',
+        async () => {
+          throw new TypeError('Failed to fetch')
+        },
+        'network',
+      ],
+    ])(
+      "is left to the runtime's own fetch after %s, and Maia still starts",
+      async (_what, respond, reason) => {
+        const worker = await start(jest.fn(respond))
+
+        expect(worker.ort.env.wasm.wasmBinary).toBeUndefined()
+        expect(failures(worker)).toEqual([reason])
+        expect(worker.ort.InferenceSession.create).toHaveBeenCalledTimes(2)
+        expect(worker.statuses()).toEqual(['loading', 'ready'])
+      },
+    )
+
+    it('gives up waiting for an answer after a few seconds', async () => {
+      // The stand-in for IndexedDB answers in microtasks, which stay real.
+      jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] })
+      try {
+        const fetchMock = jest.fn(
+          (_url: string, init: { signal: AbortSignal }) =>
+            new Promise((_resolve, reject) => {
+              init.signal.addEventListener('abort', () =>
+                reject(new DOMException('Aborted', 'AbortError')),
+              )
+            }),
+        )
+        const worker = startWorker(saved(), fetchMock)
+        const started = worker.send({
+          type: 'init',
+          modelUrl: HOST_URL,
+          modelVersion: '3.1',
+          runtimeFile,
+        })
+        await jest.advanceTimersByTimeAsync(8000)
+        await started
+
+        expect(failures(worker)).toEqual(['timeout'])
+        expect(worker.statuses()).toEqual(['loading', 'ready'])
+      } finally {
+        jest.useRealTimers()
+      }
+    })
   })
 })

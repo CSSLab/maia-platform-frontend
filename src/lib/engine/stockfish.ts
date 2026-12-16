@@ -2,7 +2,7 @@ import { Chess } from 'chess.ts'
 import { cpToWinrate } from 'src/lib'
 import { hasRelaxedSimd } from './relaxedSimd'
 import StockfishWeb from '@lichess-org/stockfish-web'
-import { ENGINE_FILES_BASE } from './engineFiles'
+import { ENGINE_FILES_BASE, fetchEngineFile } from './engineFiles'
 import {
   StockfishDiagnostics,
   StockfishEvaluation,
@@ -2256,10 +2256,13 @@ export const setupStockfish = async (
   onPhaseChange?.('loading-nnue')
   const net = instance.getRecommendedNnue(0)
   const buffer = await withTimeout(
-    fetch(`${STOCKFISH_BASE}/${net}`).then((response) => {
-      if (!response.ok) throw new Error(`${net}: HTTP ${response.status}`)
-      return response.arrayBuffer()
-    }),
+    // From the API's host where it has this net, else from the site.
+    fetchEngineFile(`stockfish/${net}`, () =>
+      fetch(`${STOCKFISH_BASE}/${net}`).then((response) => {
+        if (!response.ok) throw new Error(`${net}: HTTP ${response.status}`)
+        return response.arrayBuffer()
+      }),
+    ),
     timeoutMs,
     `Timed out fetching Stockfish's net ${net}`,
   ).catch((error) => {

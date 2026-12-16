@@ -6,7 +6,11 @@ import {
   allPossibleMovesMaia3Reversed,
 } from './tensor'
 import { MaiaModelStorage } from './storage'
-import { ENGINE_FILES_BASE } from './engineFiles'
+import {
+  ENGINE_FILES_BASE,
+  directEngineFile,
+  reportEngineFileFallback,
+} from './engineFiles'
 
 /**
  * Holds the logits the Maia worker returns. onnxruntime-web's Tensor was used
@@ -88,6 +92,8 @@ const abortError = () => new DOMException('Inference aborted', 'AbortError')
  * is sent compressed and so without a length (the site's own copy).
  */
 const MAIA_MODEL_BYTES = 45_683_801
+// Of public/: the file ONNX Runtime runs on.
+const RUNTIME_WASM = 'ort/ort-wasm-simd-threaded.wasm'
 
 /**
  * Starting ONNX Runtime reserves a shared WebAssembly memory of up to 4 GB.
@@ -174,6 +180,11 @@ class Maia {
           this.options.onStoredAsBytes?.(msg.message)
           break
 
+        // ONNX Runtime's WebAssembly had to come from the site.
+        case 'runtime-file-failed':
+          reportEngineFileFallback(RUNTIME_WASM, msg.reason, msg.ms)
+          break
+
         case 'error': {
           if (msg.id !== undefined) {
             const pending = this.pendingInferences.get(msg.id)
@@ -230,11 +241,15 @@ class Maia {
     }
 
     const fallbackUrl = this.options.fallbackModel
+    // ONNX Runtime's WebAssembly on the API's host, which the worker tries
+    // before the site's copy (see engineFiles.ts).
+    const runtimeFile = directEngineFile(RUNTIME_WASM)
     this.worker.postMessage({
       type: 'init',
       modelUrl,
       modelVersion,
       ...(fallbackUrl && fallbackUrl !== modelUrl ? { fallbackUrl } : {}),
+      ...(runtimeFile ? { runtimeFile } : {}),
     })
   }
 
