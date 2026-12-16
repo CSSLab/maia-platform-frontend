@@ -31,6 +31,17 @@
     "@next/next/no-before-interactive-script-outside-document": "off",
     "@next/next/no-styled-jsx-in-document": "off",
     "@next/next/no-head-import-in-document": "off",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "next/link",
+            "message": "Use src/components/Common/Link: next/link fetches every link's page as soon as the link is on screen, and the host bills each request.",
+          },
+        ],
+      },
+    ],
   },
   "overrides": [
     {

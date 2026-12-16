@@ -1,5 +1,5 @@
 import Head from 'next/head'
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import type { GetStaticPaths, GetStaticProps } from 'next'
 import { useEffect, useRef, useState } from 'react'
 

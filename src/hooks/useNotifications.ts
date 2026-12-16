@@ -12,7 +12,7 @@ import { SiteNotification } from 'src/types'
  * count is wanted on every page, and every request through the site's host is
  * billed, so one answer serves all of this browser's tabs for this long.
  */
-export const UNREAD_COUNT_MAX_AGE_MS = 10 * 60 * 1000
+export const UNREAD_COUNT_MAX_AGE_MS = 30 * 60 * 1000
 
 // Most notifications one list asks for; the backend's own limit is 50.
 const LIST_LENGTH = 30
@@ -46,8 +46,8 @@ export type NotificationsStatus = 'loading' | 'ready' | 'error'
  * too), for the bell in the header.
  *
  * The unread count is asked for when the account is known, when the tab is
- * shown again and every ten minutes while it is shown, and an answer less
- * than ten minutes old, from any tab, is used instead of asking.
+ * shown again and every half hour while it is shown, and an answer less
+ * than half an hour old, from any tab, is used instead of asking.
  *
  * The list is fetched each time the bell is opened. Opening it is reading
  * it: what the list shows as unread is marked read on the backend then, but

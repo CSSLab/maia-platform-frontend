@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import Head from 'next/head'
 import { useContext } from 'react'
 import { useRouter } from 'next/router'

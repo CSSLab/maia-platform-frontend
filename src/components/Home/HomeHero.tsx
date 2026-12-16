@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import { motion } from 'framer-motion'
 import { Fragment, useCallback, useContext, useEffect, useState } from 'react'
 import { trackHomepageFeatureClicked } from 'src/lib/analytics'

@@ -6,7 +6,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { PlayGameConfig } from 'src/types'
 import { useStats } from 'src/hooks/useStats'
 import { usePlayController } from './usePlayController'
-import { fetchPlayPlayerStats } from 'src/api'
+import { fetchPlayPlayerStats, forgetPlayPlayerStats } from 'src/api'
 import { useSound } from 'src/hooks/useSound'
 import { safeUpdateRating } from 'src/lib/ratingUtils'
 import { useServerTurns } from './useServerTurns'
@@ -67,6 +67,8 @@ export const useHandBrainController = (
     playMoveSound,
     onServerResync,
     onGameEnd: (game) => {
+      // The next game's board asks for the numbers this game changed.
+      forgetPlayPlayerStats()
       const rating = game.rating
       if (rating) {
         safeUpdateRating(rating.player_elo, (elo) =>

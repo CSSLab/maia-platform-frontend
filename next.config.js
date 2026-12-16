@@ -33,11 +33,30 @@ const engineFilesVersion = (() => {
   return hash.digest('hex').slice(0, 12)
 })()
 
+// The SHA-256 of each file in public/ort and public/stockfish. The two large
+// ones (ONNX Runtime's WebAssembly and Stockfish's net, 9 GB a day between
+// them from this host) are fetched from the API's host, under names that
+// carry the start of their hash, and checked against the whole of it before
+// they are used: see src/lib/engine/engineFiles.ts.
+const engineFileHashes = Object.fromEntries(
+  ['ort', 'stockfish'].flatMap((dir) =>
+    readdirSync(join(__dirname, 'public', dir))
+      .sort()
+      .map((name) => [
+        `${dir}/${name}`,
+        createHash('sha256')
+          .update(readFileSync(join(__dirname, 'public', dir, name)))
+          .digest('hex'),
+      ]),
+  ),
+)
+
 module.exports = withTM({
   reactStrictMode: false,
   output: 'standalone',
   env: {
     NEXT_PUBLIC_ENGINE_FILES_VERSION: engineFilesVersion,
+    NEXT_PUBLIC_ENGINE_FILE_HASHES: JSON.stringify(engineFileHashes),
   },
   async redirects() {
     return [

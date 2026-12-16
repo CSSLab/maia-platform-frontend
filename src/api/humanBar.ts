@@ -8,6 +8,8 @@ import {
   OpeningBook,
 } from 'src/types'
 
+import { capture } from 'src/lib/posthogClient'
+
 import { API_HOST } from './utils'
 
 /** The bars of a few positions take well under a second; allow for a busy server. */
@@ -61,6 +63,11 @@ export const resetHumanBarRoute = () => {
  * failure, not an answer: a blocked host, a challenge page), the proxy is
  * asked, and if it answers, it is used for the next ten minutes. If it
  * doesn't either, the visitor is offline and nothing is learned.
+ *
+ * A direct request that failed where the proxy then answered is tracked
+ * (human_bars_direct_failed, at most once per ten minutes a tab): two days
+ * after the bars went direct, a tenth of them still came through the proxy,
+ * and nothing said why.
  */
 const barsFetch = async (
   baseUrl: string,
@@ -71,12 +78,30 @@ const barsFetch = async (
   if (!direct || Date.now() < proxyUntil) {
     return fetch(`${baseUrl}${path}`, init)
   }
+  const started = Date.now()
   try {
     return await fetch(`${direct}${path}`, init)
   } catch (error) {
     if (init.signal?.aborted) throw error
+    const failedAfter = Date.now() - started
     const res = await fetch(`${baseUrl}${path}`, init)
     proxyUntil = Date.now() + HUMAN_BAR_DIRECT_RETRY_MS
+    try {
+      capture('human_bars_direct_failed', {
+        // A browser says little about a request it couldn't make ("Failed to
+        // fetch"); how long it took tells a refusal from a timeout.
+        error: error instanceof Error ? error.name : typeof error,
+        message: String(error instanceof Error ? error.message : error).slice(
+          0,
+          120,
+        ),
+        ms: failedAfter,
+        path: path.split('?')[0],
+        proxy_status: res.status,
+      })
+    } catch {
+      // Tracking never costs the visitor their bars.
+    }
     return res
   }
 }

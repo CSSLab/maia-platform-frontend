@@ -3,6 +3,7 @@ import {
   POSTHOG_HOST_CHECK_MS,
   SITE_POSTHOG_HOST,
   pickPostHogHost,
+  pickPostHogRoute,
 } from './posthogHost'
 
 const TOKEN = 'phc_test'
@@ -95,6 +96,67 @@ describe('pickPostHogHost', () => {
     jest.advanceTimersByTime(POSTHOG_HOST_CHECK_MS)
 
     await expect(picked).resolves.toBe(SITE_POSTHOG_HOST)
+  })
+
+  describe('says why a visit is on the route the host bills', () => {
+    const route = () => pickPostHogRoute(TOKEN, 'production', '')
+
+    it("nothing, when the API's host answered", async () => {
+      fetchMock.mockResolvedValue({ ok: true })
+      const picked = await route()
+      expect(picked.host).toBe(DIRECT_POSTHOG_HOST)
+      expect(picked.fallback).toBeUndefined()
+      expect(picked.ms).toBeGreaterThanOrEqual(0)
+    })
+
+    it('the file and the status, for an answer', async () => {
+      fetchMock.mockImplementation((url: string) =>
+        Promise.resolve(
+          url.includes('/static/') ? { ok: false, status: 403 } : { ok: true },
+        ),
+      )
+      await expect(route()).resolves.toMatchObject({
+        host: SITE_POSTHOG_HOST,
+        fallback: 'script:http_403',
+      })
+    })
+
+    it('"network", for a request that could not be made', async () => {
+      fetchMock.mockImplementation((url: string) =>
+        url.includes('/array/')
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : new Promise(() => undefined),
+      )
+      await expect(route()).resolves.toMatchObject({
+        host: SITE_POSTHOG_HOST,
+        fallback: 'config:network',
+      })
+    })
+
+    it('"timeout", for no answer in time', async () => {
+      jest.useFakeTimers()
+      fetchMock.mockImplementation(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () =>
+              reject(new DOMException('Aborted', 'AbortError')),
+            )
+          }),
+      )
+      const picked = route()
+      jest.advanceTimersByTime(POSTHOG_HOST_CHECK_MS)
+      await expect(picked).resolves.toMatchObject({
+        host: SITE_POSTHOG_HOST,
+        fallback: 'config:timeout',
+        ms: POSTHOG_HOST_CHECK_MS,
+      })
+    })
+
+    it("nothing, where the site's route is the only one", async () => {
+      await expect(pickPostHogRoute(TOKEN, 'development', '')).resolves.toEqual(
+        { host: SITE_POSTHOG_HOST, ms: 0 },
+      )
+    })
   })
 
   it('takes a host set in the environment as it is', async () => {

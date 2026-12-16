@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import Link from 'next/link'
+import Link from 'src/components/Common/Link'
 import { motion, AnimatePresence } from 'framer-motion'
 import { LeaderboardStatus } from 'src/types'
 

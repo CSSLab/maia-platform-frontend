@@ -3,7 +3,7 @@ import { Chess } from 'chess.ts'
 import { PlayGameConfig, QueuedPremove } from 'src/types'
 import { useStats } from 'src/hooks/useStats'
 import { usePlayController } from 'src/hooks/usePlayController'
-import { fetchPlayPlayerStats } from 'src/api'
+import { fetchPlayPlayerStats, forgetPlayPlayerStats } from 'src/api'
 import {
   ServerGameConflict,
   addTimeServerGame,
@@ -100,6 +100,8 @@ export const useVsMaiaPlayController = (
     playMoveSound,
     onServerResync,
     onGameEnd: (game) => {
+      // The next game's board asks for the numbers this game changed.
+      forgetPlayPlayerStats()
       const rating = game.rating
       if (rating && !playGameConfig.practice) {
         safeUpdateRating(rating.player_elo, (elo) =>

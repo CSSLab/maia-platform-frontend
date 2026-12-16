@@ -2,7 +2,7 @@
  * Maia3 Web Worker — runs ONNX inference off the main thread.
  *
  * Messages FROM main thread:
- *   { type: 'init', modelUrl, modelVersion, fallbackUrl? }
+ *   { type: 'init', modelUrl, modelVersion, fallbackUrl?, runtimeFile? }
  *   { type: 'download', expectedBytes? }
  *   { type: 'inference', id, tokens, eloSelfs, eloOppos, batchSize }
  *
@@ -10,6 +10,7 @@
  *   { type: 'status', status }
  *   { type: 'progress', progress }
  *   { type: 'error', message, id? }
+ *   { type: 'runtime-file-failed', reason, ms }
  *   { type: 'inference-result', id, logitsMove, logitsValue, repr? }
  *
  * `repr` (batch x 512 float32, the pooled representation used by the human
@@ -53,9 +54,53 @@ const RUNTIME_MODEL = Uint8Array.from(
 )
 let runtimeReady = null
 
+// ONNX Runtime's WebAssembly file (11.8 MB, 2.8 MB as sent) on the API's
+// host: { url, sha256 } from the page (src/lib/engine/engineFiles.ts), or
+// null where there is none (development, tests, a file that host hasn't got).
+// Every new visitor downloads this file, and the site's host bills the bytes.
+let runtimeFile = null
+// How long that host has to start answering. Not for the download: a slow
+// connection that is getting the file keeps getting it.
+const RUNTIME_FILE_ANSWER_MS = 8000
+
+// Hands ONNX Runtime its WebAssembly from the API's host, checked against
+// the hash the site was built with. If it can't be had, or isn't that file,
+// nothing is handed over and the runtime fetches its own from the folder
+// this worker came from, as it always did; the page is told why.
+async function fetchRuntimeFile() {
+  if (!runtimeFile) return
+  const started = Date.now()
+  try {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), RUNTIME_FILE_ANSWER_MS)
+    let response
+    try {
+      response = await fetch(runtimeFile.url, { signal: controller.signal })
+    } catch (error) {
+      throw controller.signal.aborted ? new Error('timeout') : error
+    } finally {
+      clearTimeout(timer)
+    }
+    if (!response.ok) throw new Error(`http_${response.status}`)
+    const bytes = await response.arrayBuffer()
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+    const hex = Array.from(digest, (b) => b.toString(16).padStart(2, '0'))
+    if (hex.join('') !== runtimeFile.sha256) throw new Error('hash')
+    ORT.env.wasm.wasmBinary = bytes
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
+    postMessage({
+      type: 'runtime-file-failed',
+      reason: /^(http_\d+|hash|timeout)$/.test(message) ? message : 'network',
+      ms: Date.now() - started,
+    })
+  }
+}
+
 function startRuntime() {
   if (!runtimeReady) {
-    runtimeReady = ORT.InferenceSession.create(RUNTIME_MODEL)
+    runtimeReady = fetchRuntimeFile()
+      .then(() => ORT.InferenceSession.create(RUNTIME_MODEL))
       .then((runtimeSession) => runtimeSession.release())
       .catch(() => undefined)
   }
@@ -284,6 +329,7 @@ self.onmessage = async (e) => {
         modelUrl = msg.modelUrl
         fallbackUrl = msg.fallbackUrl || null
         modelVersion = msg.modelVersion
+        runtimeFile = msg.runtimeFile || null
         postMessage({ type: 'status', status: 'loading' })
 
         const buffer = await getCachedModel(modelVersion)

@@ -1,3 +1,7 @@
+jest.mock('src/lib/posthogClient', () => ({ capture: jest.fn() }))
+
+import { capture } from 'src/lib/posthogClient'
+
 import {
   directHumanBarUrl,
   fetchAnyPositionBars,
@@ -107,6 +111,33 @@ describe('the human bars in production', () => {
     jest.setSystemTime(Date.now() + HUMAN_BAR_DIRECT_RETRY_MS)
     await fetchAnyPositionBars(REQUEST)
     expect(urls().slice(3)).toEqual([`${DIRECT}/v1/position`])
+  })
+
+  it('tracks a direct request that failed where the proxy answered', async () => {
+    ;(capture as jest.Mock).mockClear()
+    fetchMock
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue(answer(200, BARS))
+
+    await fetchAnyPositionBars(REQUEST)
+    // On the proxy for ten minutes: nothing more to say.
+    await fetchAnyPositionBars(REQUEST)
+
+    expect(capture).toHaveBeenCalledTimes(1)
+    expect(capture).toHaveBeenCalledWith('human_bars_direct_failed', {
+      error: 'TypeError',
+      message: 'Failed to fetch',
+      ms: expect.any(Number),
+      path: '/v1/position',
+      proxy_status: 200,
+    })
+  })
+
+  it('tracks nothing while the visitor is offline', async () => {
+    ;(capture as jest.Mock).mockClear()
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(fetchAnyPositionBars(REQUEST)).rejects.toThrow()
+    expect(capture).not.toHaveBeenCalled()
   })
 
   it('learns nothing while the visitor is offline', async () => {
