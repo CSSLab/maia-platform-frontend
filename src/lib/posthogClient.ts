@@ -1,6 +1,6 @@
 import type { PostHog } from 'posthog-js'
 import { looksAutomated } from 'src/lib/looksAutomated'
-import { pickPostHogHost } from 'src/lib/posthogHost'
+import { DIRECT_POSTHOG_HOST, pickPostHogRoute } from 'src/lib/posthogHost'
 
 type Properties = Record<string, unknown>
 
@@ -57,16 +57,24 @@ export const loadPostHog = () => {
     import('posthog-js'),
     import('src/lib/posthog-browser-config'),
     // Which route this visit's requests take, found out while the code loads.
-    pickPostHogHost(),
+    pickPostHogRoute(),
   ])
-    .then(([{ default: posthog }, { browserPostHogConfig }, api_host]) => {
+    .then(([{ default: posthog }, { browserPostHogConfig }, route]) => {
       // The settings instrumentation-client.ts used, which initialised
       // PostHog before the app ran.
       posthog.init(process.env.NEXT_PUBLIC_POSTHOG_KEY as string, {
         ...browserPostHogConfig,
-        api_host,
+        api_host: route.host,
       })
       client = posthog
+      // On this visit's events (the page view among them, which PostHog
+      // sends a moment after it starts): the route they took, and why if it
+      // is the one the site's host bills.
+      posthog.register_for_session({
+        ph_route: route.host === DIRECT_POSTHOG_HOST ? 'direct' : 'site',
+        ph_route_ms: route.ms,
+        ph_route_fallback: route.fallback ?? null,
+      })
       // Left over from the Maia download prompt experiment (Nov 2026), which
       // registered it for good.
       posthog.unregister('maia_prompt_variant')
