@@ -1,9 +1,12 @@
+import { TextDecoder, TextEncoder } from 'util'
+
 import {
   fetchAnalyzedMaiaGame,
   fetchAnalyzedWorldChampionshipGame,
   fetchPgnOfLichessGame,
   GameLoadError,
   isGameNotFound,
+  streamLichessGames,
 } from './analysis'
 
 const PGN =
@@ -253,5 +256,61 @@ describe('game requests to the Maia server', () => {
 
   it('treats a network failure as not a missing game', () => {
     expect(isGameNotFound(new TypeError('Failed to fetch'))).toBe(false)
+  })
+})
+
+describe('streamLichessGames', () => {
+  // jsdom has neither; the stream reader decodes with TextDecoder.
+  beforeAll(() => {
+    Object.assign(globalThis, { TextDecoder, TextEncoder })
+  })
+
+  // Lichess's ndjson reply, read through a stand-in for the response body.
+  const ndjson = (lines: object[]) => {
+    const bytes = new TextEncoder().encode(
+      lines.map((line) => JSON.stringify(line)).join('\n') + '\n',
+    )
+    let sent = false
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({
+          read: () =>
+            Promise.resolve(
+              sent
+                ? { done: true }
+                : ((sent = true), { done: false, value: bytes }),
+            ),
+        }),
+      },
+    })
+  }
+
+  const listed = async (lines: object[]) => {
+    fetchMock.mockReturnValueOnce(ndjson(lines))
+    const seen: any[] = []
+    await streamLichessGames('alice', (data) => seen.push(data))
+    // The stream is read after the call returns.
+    for (let i = 0; i < 10; i++) await Promise.resolve()
+    return seen
+  }
+
+  it('lists only standard chess', async () => {
+    const seen = await listed([
+      { id: 'std1', variant: 'standard', pgn: PGN },
+      { id: 'c960', variant: 'chess960', pgn: PGN },
+      { id: 'zh', variant: 'crazyhouse', pgn: PGN },
+      { id: 'setup', variant: 'fromPosition', pgn: PGN },
+      { id: 'std2', variant: 'standard', pgn: PGN },
+    ])
+
+    expect(seen.map((game) => game.id)).toEqual(['std1', 'std2'])
+  })
+
+  it("passes on Lichess's error object", async () => {
+    const seen = await listed([{ error: 'Not found' }])
+
+    expect(seen).toEqual([{ error: 'Not found' }])
   })
 })
