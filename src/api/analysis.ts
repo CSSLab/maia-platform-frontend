@@ -52,6 +52,21 @@ export const fetchMaiaGameList = async (
   return data
 }
 
+/**
+ * A Lichess game the game lists show: standard chess from the usual start.
+ * Lichess marks every game with its variant ("standard", "chess960",
+ * "crazyhouse", ..., and "fromPosition" for a set-up position). The analysis
+ * page leaves all but "standard" to the backend, which can't read the true
+ * variants (opening one failed as "Game not found"); games from a set-up
+ * position are left out too.
+ */
+export const isStandardLichessGame = (data: any) => data?.variant === 'standard'
+
+/**
+ * A Lichess user's recent games, one call of `onMessage` each, standard chess
+ * only (see isStandardLichessGame). Lichess's error object (unknown user,
+ * rate limit) is passed on as it comes.
+ */
 export const streamLichessGames = async (
   username: string,
   onMessage: (data: any) => void,
@@ -64,7 +79,13 @@ export const streamLichessGames = async (
       },
     },
   )
-  stream.then(readLichessStream(onMessage))
+  stream.then(
+    readLichessStream((data) => {
+      if (data?.error !== undefined || isStandardLichessGame(data)) {
+        onMessage(data)
+      }
+    }),
+  )
 }
 
 const looksLikePgn = (text: string) => /^\s*\[\w+\s+"/.test(text)
