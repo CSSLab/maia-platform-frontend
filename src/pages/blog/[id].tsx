@@ -1,4 +1,5 @@
 import Head from 'next/head'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'src/components/Common/Link'
 import { useRouter } from 'next/router'
 import { GetStaticPaths, GetStaticProps } from 'next'
@@ -14,6 +15,53 @@ const OG_IMAGE_URL = 'https://www.maiachess.com/assets/og-maia.png'
 
 interface BlogPostProps {
   post: Post
+}
+
+/* A post that is its own page (charts, an explorer, its own styles). Its
+   article and script are static files, fetched after the page loads, so the
+   page itself stays small and they are cached like any other asset. */
+const EmbeddedArticle = ({ src }: { src: string }) => {
+  const ref = useRef<HTMLDivElement>(null)
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
+
+  useEffect(() => {
+    let gone = false
+    const script = document.createElement('script')
+    fetch(src)
+      .then((r) => {
+        if (!r.ok) throw new Error(String(r.status))
+        return r.text()
+      })
+      .then((html) => {
+        if (gone || !ref.current) return
+        ref.current.innerHTML = html
+        script.src = src.replace(/\.html$/, '.js')
+        document.body.appendChild(script)
+        setState('ready')
+        const target = window.location.hash.slice(1)
+        if (target) document.getElementById(target)?.scrollIntoView()
+      })
+      .catch(() => {
+        if (!gone) setState('error')
+      })
+    return () => {
+      gone = true
+      script.remove()
+    }
+  }, [src])
+
+  return (
+    <>
+      {state !== 'ready' && (
+        <p className="mx-auto min-h-screen max-w-[1180px] px-6 py-14">
+          {state === 'loading'
+            ? 'Loading the post…'
+            : 'The post could not be loaded. Please reload the page.'}
+        </p>
+      )}
+      <div ref={ref} />
+    </>
+  )
 }
 
 const BlogPost = ({ post }: BlogPostProps) => {
@@ -83,83 +131,90 @@ const BlogPost = ({ post }: BlogPostProps) => {
           href={`https://www.maiachess.com/blog/${post.id}`}
         />
       </Head>
-      <div className="relative flex h-full flex-col items-center justify-center gap-5 py-[10%] md:py-[2%]">
-        <div className="flex max-w-[90%] flex-col items-center justify-center overflow-x-hidden md:max-w-[80ch]">
-          <div className="mb-8 flex w-full flex-col gap-2">
-            <Link href="/blog">
-              <p className="hover:opacity-75">← Go back</p>
-            </Link>
-            <h1 className="text-2xl font-bold md:text-4xl">{post.title}</h1>
-            <div className="flex flex-wrap items-center gap-2 md:gap-4">
-              <p>
-                {new Date(post.date).toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric',
-                  // Post dates are days, parsed as UTC midnight.
-                  timeZone: 'UTC',
-                })}
-              </p>
-              {post.github && (
-                <a
-                  href={post.github}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline"
-                >
-                  GitHub
-                </a>
-              )}
-              {post.arxiv && (
-                <a
-                  href={post.arxiv}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline"
-                >
-                  arXiv
-                </a>
-              )}
-              {post.journal && <p>{post.journal}</p>}
-            </div>
-            <div className="no-scrollbar mt-1 flex items-center gap-2 overflow-x-scroll">
-              {post.tags.map((tag, index) => (
-                <div
-                  key={index}
-                  className="flex items-center justify-center gap-2 rounded bg-glass-strong px-3 py-1 backdrop-blur-md"
-                >
-                  <div className="h-1.5 w-1.5 rounded-full bg-human-2" />
-                  <p className="select-none whitespace-nowrap text-sm text-secondary">
-                    {tag}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="prose prose-invert w-full max-w-none leading-relaxed md:prose-lg prose-headings:mb-2 prose-a:text-human-2 hover:prose-a:underline prose-ul:list-inside prose-ul:list-disc prose-img:mb-2 prose-hr:my-8 prose-hr:opacity-20 lg:max-w-[80ch]">
-            <Markdown>{post.content}</Markdown>
-          </div>
-          <a
-            href={DISCORD_URL}
-            onClick={() => trackCommunityLinkClicked('discord', 'blog_post')}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-10 flex w-full items-center gap-3 rounded-md border border-glass-border bg-glass px-4 py-3 transition-colors duration-200 hover:bg-glass-strong lg:max-w-[80ch]"
-          >
-            <span className="flex h-5 w-6 shrink-0 items-center justify-center text-primary/80 [&>svg]:h-full [&>svg]:w-full [&>svg]:fill-current">
-              {DiscordIcon}
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span className="text-sm font-medium text-primary">
-                Talk about this post on Discord
-              </span>
-              <span className="text-xs text-secondary">
-                Questions, ideas and bug reports are all welcome.
-              </span>
-            </span>
-          </a>
+      {post.article ? (
+        // A full page in the post's own light colours, under the usual header.
+        <div className="relative z-[1] w-full bg-[#f7f5f1] text-[#3b3833]">
+          <EmbeddedArticle src={post.article} />
         </div>
-      </div>
+      ) : (
+        <div className="relative flex h-full flex-col items-center justify-center gap-5 py-[10%] md:py-[2%]">
+          <div className="flex max-w-[90%] flex-col items-center justify-center overflow-x-hidden md:max-w-[80ch]">
+            <div className="mb-8 flex w-full flex-col gap-2">
+              <Link href="/blog">
+                <p className="hover:opacity-75">← Go back</p>
+              </Link>
+              <h1 className="text-2xl font-bold md:text-4xl">{post.title}</h1>
+              <div className="flex flex-wrap items-center gap-2 md:gap-4">
+                <p>
+                  {new Date(post.date).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                    // Post dates are days, parsed as UTC midnight.
+                    timeZone: 'UTC',
+                  })}
+                </p>
+                {post.github && (
+                  <a
+                    href={post.github}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline"
+                  >
+                    GitHub
+                  </a>
+                )}
+                {post.arxiv && (
+                  <a
+                    href={post.arxiv}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline"
+                  >
+                    arXiv
+                  </a>
+                )}
+                {post.journal && <p>{post.journal}</p>}
+              </div>
+              <div className="no-scrollbar mt-1 flex items-center gap-2 overflow-x-scroll">
+                {post.tags.map((tag, index) => (
+                  <div
+                    key={index}
+                    className="flex items-center justify-center gap-2 rounded bg-glass-strong px-3 py-1 backdrop-blur-md"
+                  >
+                    <div className="h-1.5 w-1.5 rounded-full bg-human-2" />
+                    <p className="select-none whitespace-nowrap text-sm text-secondary">
+                      {tag}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="prose prose-invert w-full max-w-none leading-relaxed md:prose-lg prose-headings:mb-2 prose-a:text-human-2 hover:prose-a:underline prose-ul:list-inside prose-ul:list-disc prose-img:mb-2 prose-hr:my-8 prose-hr:opacity-20 lg:max-w-[80ch]">
+              <Markdown>{post.content}</Markdown>
+            </div>
+            <a
+              href={DISCORD_URL}
+              onClick={() => trackCommunityLinkClicked('discord', 'blog_post')}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-10 flex w-full items-center gap-3 rounded-md border border-glass-border bg-glass px-4 py-3 transition-colors duration-200 hover:bg-glass-strong lg:max-w-[80ch]"
+            >
+              <span className="flex h-5 w-6 shrink-0 items-center justify-center text-primary/80 [&>svg]:h-full [&>svg]:w-full [&>svg]:fill-current">
+                {DiscordIcon}
+              </span>
+              <span className="flex min-w-0 flex-col">
+                <span className="text-sm font-medium text-primary">
+                  Talk about this post on Discord
+                </span>
+                <span className="text-xs text-secondary">
+                  Questions, ideas and bug reports are all welcome.
+                </span>
+              </span>
+            </a>
+          </div>
+        </div>
+      )}
     </>
   )
 }
