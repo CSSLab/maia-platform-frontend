@@ -195,17 +195,17 @@ export const HomeHero: React.FC<Props> = ({ scrollHandler }: Props) => {
                   way of seeing chess.
                 </motion.p>
               </div>
-              {/* The World Championship: watching it live, then the challenges from
-                  its games, as two equal buttons. */}
-              <div className="flex w-full flex-col gap-3 sm:w-[26rem]">
+              {/* The World Championship: the report on Maia's predictions, then
+                  the challenges from its games, as two equal buttons. */}
+              <div className="flex w-full flex-col gap-3 sm:w-[29rem]">
                 {(
                   [
                     {
-                      href: '/wch',
-                      feature: 'wch',
-                      icon: 'live_tv',
-                      title: 'Watch the World Championship',
-                      sub: 'Gukesh vs Sindarov, live with Maia',
+                      href: '/blog/wch-2026-recap',
+                      feature: 'wch_report',
+                      icon: 'analytics',
+                      title: 'Read the World Championship report',
+                      sub: 'How Maia predicted every move of the match',
                     },
                     {
                       href: '/wch/challenge',

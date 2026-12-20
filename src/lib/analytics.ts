@@ -771,6 +771,7 @@ export const trackHomepageFeatureClicked = (
     | 'openings'
     | 'bot_or_not'
     | 'wch'
+    | 'wch_report'
     | 'wch_challenge',
   userAuthenticated: boolean,
 ) => {
