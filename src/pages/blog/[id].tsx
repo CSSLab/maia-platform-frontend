@@ -9,6 +9,7 @@ import { Markdown } from 'src/components'
 import { DiscordIcon } from 'src/components/Common/Icons'
 import { DISCORD_URL } from 'src/lib/communityLinks'
 import { trackCommunityLinkClicked } from 'src/lib/analytics'
+import { watchPostReading } from 'src/lib/postReading'
 import { getSortedPostsData, getPostData } from 'src/lib/blog/posts'
 
 const OG_IMAGE_URL = 'https://www.maiachess.com/assets/og-maia.png'
@@ -20,12 +21,13 @@ interface BlogPostProps {
 /* A post that is its own page (charts, an explorer, its own styles). Its
    article and script are static files, fetched after the page loads, so the
    page itself stays small and they are cached like any other asset. */
-const EmbeddedArticle = ({ src }: { src: string }) => {
+const EmbeddedArticle = ({ id, src }: { id: string; src: string }) => {
   const ref = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
 
   useEffect(() => {
     let gone = false
+    let stopWatching: (() => void) | undefined
     const script = document.createElement('script')
     fetch(src)
       .then((r) => {
@@ -40,15 +42,17 @@ const EmbeddedArticle = ({ src }: { src: string }) => {
         setState('ready')
         const target = window.location.hash.slice(1)
         if (target) document.getElementById(target)?.scrollIntoView()
+        stopWatching = watchPostReading(id, ref.current)
       })
       .catch(() => {
         if (!gone) setState('error')
       })
     return () => {
       gone = true
+      stopWatching?.()
       script.remove()
     }
-  }, [src])
+  }, [id, src])
 
   return (
     <>
@@ -134,7 +138,7 @@ const BlogPost = ({ post }: BlogPostProps) => {
       {post.article ? (
         // A full page in the post's own light colours, under the usual header.
         <div className="relative z-[1] w-full bg-[#f7f5f1] text-[#3b3833]">
-          <EmbeddedArticle src={post.article} />
+          <EmbeddedArticle id={post.id} src={post.article} />
         </div>
       ) : (
         <div className="relative flex h-full flex-col items-center justify-center gap-5 py-[10%] md:py-[2%]">

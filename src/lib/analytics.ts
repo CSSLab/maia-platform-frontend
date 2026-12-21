@@ -1,5 +1,7 @@
 'use client'
 
+import type { CaptureOptions } from 'posthog-js'
+
 import { capture } from 'src/lib/posthogClient'
 import { STOCKFISH_ENGINE } from 'src/constants/analysis'
 import { MAIA_DOWNLOAD_MB, MAIA_DOWNLOAD_MODEL } from 'src/constants/common'
@@ -9,9 +11,13 @@ type EventProperties = Record<string, unknown>
 /**
  * Safe event tracking function with error handling
  */
-const safeTrack = (eventName: string, properties?: EventProperties) => {
+const safeTrack = (
+  eventName: string,
+  properties?: EventProperties,
+  ...options: CaptureOptions[]
+) => {
   try {
-    capture(eventName, properties)
+    capture(eventName, properties, ...options)
   } catch (error) {
     console.error(`Failed to track event ${eventName}:`, error)
   }
@@ -908,6 +914,17 @@ export const trackCommunityLinkClicked = (
   placement: CommunityLinkPlacement,
 ) => {
   safeTrack('community_link_clicked', { platform, placement })
+}
+
+/** How far a full-page post has been read so far (src/lib/postReading.ts). */
+export const trackBlogPostRead = (reading: {
+  post: string
+  percent: number
+  section: string | null
+  seconds_visible: number
+}) => {
+  // Not held for the next batch: a phone may drop the page before it is sent.
+  safeTrack('blog_post_read', reading, { send_instantly: true })
 }
 
 // World Championship page (src/components/WCh/visit.ts)
