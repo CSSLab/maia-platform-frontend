@@ -27,6 +27,19 @@ import { describeTermination } from 'src/lib/resignation'
 const LEAVE_GAME_QUESTION =
   'You have a game in progress. Leave it? (Its clock keeps running; you can come back to it from Play.)'
 
+// Whether, on desktop, the game's details (the left column) go under the
+// board: when keeping them beside it would leave the board under nine tenths
+// of the size it has without them. The sizes are those of .play-desktop
+// (tailwind.css), in px at 16px to the rem.
+const playInfoBelowBoard = (width: number, height: number) => {
+  if (!width || !height) return false
+  const rem = 16
+  const row = Math.max(0.9 * width, Math.min(width - 2 * rem, 76 * rem))
+  const beside = Math.min(0.75 * height, row - 31.5 * rem)
+  const below = Math.min(0.75 * height, row - 18.75 * rem)
+  return beside < 0.9 * below
+}
+
 interface Props {
   boardShapes?: DrawShape[]
   resign?: () => void
@@ -65,7 +78,8 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
   } = useContext(PlayControllerContext)
 
   const { user } = useContext(AuthContext)
-  const { isMobile } = useContext(WindowSizeContext)
+  const { isMobile, width, height } = useContext(WindowSizeContext)
+  const infoBelowBoard = !isMobile && playInfoBelowBoard(width, height)
 
   const [promotionFromTo, setPromotionFromTo] = useState<
     [string, string] | null
@@ -261,120 +275,143 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
     </>
   )
 
+  const gameInfo = (
+    <GameInfo
+      icon="swords"
+      type={playType}
+      title={
+        playType === 'againstMaia' ? 'Play vs. Maia' : 'Play Hand and Brain'
+      }
+      embedded
+    >
+      {Info}
+    </GameInfo>
+  )
+  const exportGame = (
+    <ExportGame
+      game={game}
+      gameTree={gameTree}
+      currentNode={currentNode}
+      whitePlayer={whitePlayer}
+      blackPlayer={blackPlayer}
+      event={`Play vs. ${maiaTitle}`}
+      type="play"
+      {...pgnDetails}
+    />
+  )
+  const statsDisplay = (
+    <StatsDisplay
+      stats={stats}
+      hideSession={true}
+      isGame={true}
+      embedded
+      hideEmbeddedBorder
+    />
+  )
+
   const desktopLayout = (
     <>
       {/* From the top, as on the analysis page: centred, the game sat under
           a band of empty space (about 100px in a 900px-tall window). */}
       <div className="flex h-full flex-1 flex-col justify-start gap-1 py-2 md:py-4">
-        <div className="mx-auto mt-2 flex w-[90%] flex-row items-start justify-between gap-3">
-          <div className="flex h-[75vh] max-h-[75vh] min-h-[75vh] w-[22rem] min-w-[22rem] max-w-[22rem] flex-shrink-0 flex-col overflow-hidden">
-            <div className="flex h-full w-full flex-col overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md">
-              <GameInfo
-                icon="swords"
-                type={playType}
-                title={
-                  playType === 'againstMaia'
-                    ? 'Play vs. Maia'
-                    : 'Play Hand and Brain'
-                }
-                embedded
-              >
-                {Info}
-              </GameInfo>
-              <div className="mt-auto flex flex-col">
-                <div className="px-3 pb-4">
-                  <ExportGame
-                    game={game}
-                    gameTree={gameTree}
-                    currentNode={currentNode}
-                    whitePlayer={whitePlayer}
-                    blackPlayer={blackPlayer}
-                    event={`Play vs. ${maiaTitle}`}
-                    type="play"
-                    {...pgnDetails}
-                  />
+        {/* The widths, and what gives way in a narrow window, are set by
+            .play-desktop (tailwind.css). */}
+        <div
+          className={`play-desktop mx-auto mt-2 flex flex-col gap-3 ${infoBelowBoard ? 'play-desktop--info-below' : ''}`}
+        >
+          <div className="flex flex-row items-start justify-between gap-3">
+            {infoBelowBoard ? null : (
+              <div className="flex h-[var(--play-column-height)] min-w-[14rem] max-w-[22rem] shrink-[1000] grow-0 basis-[22rem] flex-col overflow-hidden">
+                <div className="flex h-full w-full flex-col overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md">
+                  {gameInfo}
+                  <div className="mt-auto flex flex-col">
+                    <div className="px-3 pb-4">{exportGame}</div>
+                    <div className="h-3 border-y border-glass-border" />
+                    {statsDisplay}
+                  </div>
                 </div>
-                <div className="h-3 border-y border-glass-border" />
-                <StatsDisplay
-                  stats={stats}
-                  hideSession={true}
-                  isGame={true}
-                  embedded
-                  hideEmbeddedBorder
-                />
               </div>
+            )}
+            <div
+              id="play-page"
+              className="relative flex aspect-square w-[var(--play-board-size)] flex-shrink-0"
+            >
+              <GameBoard
+                key={game.id}
+                game={game}
+                availableMoves={availableMovesMapped}
+                onPlayerMakeMove={onPlayerMakeMove}
+                onSetPremove={([from, to]) => setPremove(from, to)}
+                onUnsetPremove={clearPremove}
+                shapes={props.boardShapes}
+                currentNode={currentNode}
+                orientation={orientation}
+                movableColor={player}
+                premovesEnabled={
+                  premovesEnabled && !game.termination && !playerActive
+                }
+                premoveResetKey={premoveResetKey}
+              />
+              {promotionFromTo ? (
+                <PromotionOverlay
+                  player={player}
+                  file={promotionFromTo[1].slice(0)}
+                  onPlayerSelectPromotion={onPlayerSelectPromotion}
+                />
+              ) : null}
             </div>
-          </div>
-          <div
-            id="play-page"
-            className="relative flex aspect-square w-full max-w-[75vh] flex-shrink-0"
-          >
-            <GameBoard
-              key={game.id}
-              game={game}
-              availableMoves={availableMovesMapped}
-              onPlayerMakeMove={onPlayerMakeMove}
-              onSetPremove={([from, to]) => setPremove(from, to)}
-              onUnsetPremove={clearPremove}
-              shapes={props.boardShapes}
-              currentNode={currentNode}
-              orientation={orientation}
-              movableColor={player}
-              premovesEnabled={
-                premovesEnabled && !game.termination && !playerActive
-              }
-              premoveResetKey={premoveResetKey}
-            />
-            {promotionFromTo ? (
-              <PromotionOverlay
-                player={player}
-                file={promotionFromTo[1].slice(0)}
-                onPlayerSelectPromotion={onPlayerSelectPromotion}
-              />
-            ) : null}
-          </div>
-          <div className="flex h-[75vh] min-w-0 flex-grow basis-[18rem] flex-col gap-2 overflow-hidden">
-            {timeControl != 'unlimited' ? (
-              <GameClock
-                player={orientation == 'white' ? 'black' : 'white'}
-                reversed={false}
-              />
-            ) : null}
-            <div className="flex h-full flex-col overflow-hidden rounded-lg border border-glass-border bg-glass backdrop-blur-md">
-              {/* The moves give way to the controls (after a game: its
+            <div className="flex h-[var(--play-column-height)] min-w-[16rem] shrink flex-grow basis-[18rem] flex-col gap-2 overflow-hidden">
+              {timeControl != 'unlimited' ? (
+                <GameClock
+                  player={orientation == 'white' ? 'black' : 'white'}
+                  reversed={false}
+                />
+              ) : null}
+              <div className="flex h-full flex-col overflow-hidden rounded-lg border border-glass-border bg-glass backdrop-blur-md">
+                {/* The moves give way to the controls (after a game: its
                   buttons and the feedback questions), down to a few rows;
                   past that the controls scroll. */}
-              <div className="min-h-[6rem] flex-1 overflow-hidden border-b border-glass-border">
-                <MovesContainer
-                  game={game}
-                  termination={game.termination}
-                  terminationNote={resultNote}
-                  embedded
-                  heightClass="h-full"
-                />
+                <div className="min-h-[6rem] flex-1 overflow-hidden border-b border-glass-border">
+                  <MovesContainer
+                    game={game}
+                    termination={game.termination}
+                    terminationNote={resultNote}
+                    embedded
+                    heightClass="h-full"
+                  />
+                </div>
+                <div className="border-b border-glass-border">
+                  <BoardController
+                    orientation={orientation}
+                    setOrientation={setOrientation}
+                    currentNode={currentNode}
+                    plyCount={plyCount}
+                    goToNode={goToNode}
+                    goToNextNode={goToNextNode}
+                    goToPreviousNode={goToPreviousNode}
+                    goToRootNode={goToRootNode}
+                    gameTree={gameTree}
+                    embedded
+                  />
+                </div>
+                <div className="red-scrollbar min-h-0 overflow-y-auto px-4 py-3">
+                  {props.children}
+                </div>
               </div>
-              <div className="border-b border-glass-border">
-                <BoardController
-                  orientation={orientation}
-                  setOrientation={setOrientation}
-                  currentNode={currentNode}
-                  plyCount={plyCount}
-                  goToNode={goToNode}
-                  goToNextNode={goToNextNode}
-                  goToPreviousNode={goToPreviousNode}
-                  goToRootNode={goToRootNode}
-                  gameTree={gameTree}
-                  embedded
-                />
-              </div>
-              <div className="red-scrollbar min-h-0 overflow-y-auto px-4 py-3">
-                {props.children}
-              </div>
+              {timeControl != 'unlimited' ? (
+                <GameClock player={orientation} reversed={true} />
+              ) : null}
             </div>
-            {timeControl != 'unlimited' ? (
-              <GameClock player={orientation} reversed={true} />
-            ) : null}
           </div>
+          {infoBelowBoard ? (
+            <div className="flex flex-row overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md">
+              <div className="flex w-[20rem] shrink-0 flex-col justify-between border-r border-glass-border">
+                {gameInfo}
+                {statsDisplay}
+              </div>
+              <div className="min-w-0 flex-1 p-3">{exportGame}</div>
+            </div>
+          ) : null}
         </div>
       </div>
     </>
