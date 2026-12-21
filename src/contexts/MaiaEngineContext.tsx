@@ -1,6 +1,7 @@
 import {
   trackMaiaEngineFailed,
   trackMaiaEngineReady,
+  trackMaiaInferenceFailed,
   trackMaiaModelLost,
   trackMaiaModelProtected,
   trackMaiaModelStoreFailed,
@@ -62,6 +63,8 @@ export const MaiaEngineContext = React.createContext<MaiaEngine>({
   downloadFailed: false,
 })
 
+const MAX_INFERENCE_FAILURES_REPORTED = 5
+
 export const MaiaEngineContextProvider: React.FC<{ children: ReactNode }> = ({
   children,
 }: {
@@ -75,9 +78,10 @@ export const MaiaEngineContextProvider: React.FC<{ children: ReactNode }> = ({
   const loadingToastTimerRef = useRef<number | null>(null)
 
   const storeFailed = useRef(false)
+  const inferenceFailures = useRef(0)
 
   const maia = useMemo(() => {
-    const model = new Maia({
+    const model: Maia = new Maia({
       model: MAIA_MODEL_URL,
       fallbackModel: SITE_MODEL_URL,
       modelVersion: MAIA_MODEL_VERSION,
@@ -89,6 +93,17 @@ export const MaiaEngineContextProvider: React.FC<{ children: ReactNode }> = ({
         trackMaiaModelStoreFailed(message, storage)
       },
       onStoredAsBytes: trackMaiaModelStoredAsBytes,
+      // The first few of a page: a runtime that has stopped working fails
+      // every request until Maia has started again.
+      onInferenceFailed: (message) => {
+        inferenceFailures.current += 1
+        if (inferenceFailures.current > MAX_INFERENCE_FAILURES_REPORTED) return
+        trackMaiaInferenceFailed(
+          message,
+          window.location.pathname.split('/')[1] || 'home',
+          model.restartCount,
+        )
+      },
     })
     return model
   }, [])

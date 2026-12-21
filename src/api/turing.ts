@@ -120,6 +120,7 @@ export const submitTuringGuess = async (
 
 export const fetchTuringPlayerStats = async () => {
   const res = await fetch(buildUrl('turing/get_player_stats'))
+  if (!res.ok) throw new Error(`turing/get_player_stats: HTTP ${res.status}`)
   const data = await res.json()
   return {
     correctGuesses: data.correct_guesses as number,

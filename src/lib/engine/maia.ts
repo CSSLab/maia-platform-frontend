@@ -41,6 +41,8 @@ interface MaiaOptions {
   ) => void
   /** Saved as plain bytes, because the browser refused it as a Blob. */
   onStoredAsBytes?: (message: string) => void
+  /** A request to the running model failed. */
+  onInferenceFailed?: (message: string) => void
 }
 
 interface InferenceOutput {
@@ -104,8 +106,18 @@ const RUNTIME_WASM = 'ort/ort-wasm-simd-threaded.wasm'
  * later, before reporting an error.
  */
 export const MAIA_RESTART_DELAYS_MS = [1000, 3000, 8000, 15000]
+// Also without memory: the runtime's WebAssembly aborting ("Aborted(). Build
+// with -sASSERTIONS for more info.") and "failed to allocate a buffer" for
+// the model, both seen on Android phones.
 const isRuntimeStartFailure = (message: string) =>
-  /out of memory|initWasm/i.test(message)
+  /out of memory|initWasm|Aborted\(|failed to allocate/i.test(message)
+
+/**
+ * ONNX Runtime's WebAssembly aborted while running the model. It does not
+ * recover in that worker: every later request fails the same way (95 errors
+ * in one visit to the analysis page, one for each position shown).
+ */
+const isRuntimeAbort = (message: string) => /Aborted\(/.test(message)
 
 interface PendingDownload {
   resolve: () => void
@@ -192,7 +204,12 @@ class Maia {
               pending.reject(new Error(msg.message))
               this.pendingInferences.delete(msg.id)
             }
-            this.inferenceSettled(msg.id)
+            this.options.onInferenceFailed?.(msg.message)
+            if (isRuntimeAbort(msg.message)) {
+              this.runtimeAborted(msg.message, modelUrl, modelVersion)
+            } else {
+              this.inferenceSettled(msg.id)
+            }
           } else if (
             isRuntimeStartFailure(msg.message) &&
             this.restarts < MAIA_RESTART_DELAYS_MS.length
@@ -264,6 +281,35 @@ class Maia {
     this.worker = null
     this.options.setStatus('loading')
     setTimeout(() => this.initialize(modelUrl, modelVersion), delay)
+  }
+
+  /**
+   * The runtime aborted while running the model: what is waiting fails with
+   * it, and Maia starts again in a new worker, as it does when it cannot
+   * start (the pages ask again once it is ready). When that has been tried
+   * as often as allowed, Maia reports the error and takes no more requests,
+   * rather than failing each one.
+   */
+  private runtimeAborted(
+    message: string,
+    modelUrl: string,
+    modelVersion: string,
+  ) {
+    const error = new Error(message)
+    for (const pending of Array.from(this.pendingInferences.values())) {
+      pending.reject(error)
+    }
+    this.pendingInferences.clear()
+    for (const job of this.queue.splice(0)) job.reject(error)
+    this.inFlightId = null
+    if (this.restarts < MAIA_RESTART_DELAYS_MS.length) {
+      this.restart(modelUrl, modelVersion)
+      return
+    }
+    this.worker?.terminate()
+    this.worker = null
+    this.options.setError(message)
+    this.options.setStatus('error')
   }
 
   /** How many times Maia has started again for lack of memory. */

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/PostHog/posthog/master/hog/posthog.schema.json",
+  "host": "https://us.posthog.com",
+  "projectId": 192473,
+  "errorTracking": {
+    "release": { "name": "maia-platform-frontend" },
+    "releaseMode": "symbol-set",
+    "sources": [{ "path": ".next/static", "kind": "js" }]
+  },
+  "cli": {
+    "telemetry": false,
+    "updateCheck": false
+  }
+}

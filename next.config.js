@@ -54,6 +54,10 @@ const engineFileHashes = Object.fromEntries(
 module.exports = withTM({
   reactStrictMode: false,
   output: 'standalone',
+  // Source maps for the browser's code, written only by a build that can
+  // give them to PostHog (the live site's): scripts/upload-source-maps.mjs
+  // uploads them after the build and deletes them, so none is published.
+  productionBrowserSourceMaps: Boolean(process.env.HOG_PERSONAL_API_KEY),
   env: {
     NEXT_PUBLIC_ENGINE_FILES_VERSION: engineFilesVersion,
     NEXT_PUBLIC_ENGINE_FILE_HASHES: JSON.stringify(engineFileHashes),

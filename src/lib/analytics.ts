@@ -178,6 +178,22 @@ export const trackMaiaEngineFailed = (
   })
 }
 
+/**
+ * A request to the running model failed (`restarts`: how often Maia had
+ * started again by then). MaiaEngineContext sends a few per page at most.
+ */
+export const trackMaiaInferenceFailed = (
+  error: string,
+  page: string,
+  restarts = 0,
+) => {
+  safeTrack('maia_inference_failed', {
+    error: error.slice(0, 500),
+    page,
+    restarts,
+  })
+}
+
 // The analysis page's timings: see src/lib/analysisTiming.ts
 export const trackAnalysisEngineLoad = (properties: EventProperties) => {
   safeTrack('analysis_engine_load', properties)

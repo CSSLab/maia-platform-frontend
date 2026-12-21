@@ -125,6 +125,18 @@ describe('fetchPlayPlayerStats', () => {
     expect(asked()).toBe(2)
   })
 
+  it('throws, with the status, when the answer is an error page', async () => {
+    // The host's firewall answers some requests with a 429 and an HTML page.
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 429,
+      json: () => Promise.reject(new SyntaxError('Unexpected token <')),
+    }) as unknown as typeof fetch
+    await expect(fetchPlayPlayerStats()).rejects.toThrow(
+      'play/get_player_stats: HTTP 429',
+    )
+  })
+
   it("doesn't keep a failure", async () => {
     global.fetch = jest
       .fn()

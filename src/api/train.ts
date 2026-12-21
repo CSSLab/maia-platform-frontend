@@ -245,6 +245,7 @@ export const logPuzzleGuesses = async (
 
 export const fetchTrainingPlayerStats = async () => {
   const res = await fetch(buildUrl('puzzle/get_player_stats'))
+  if (!res.ok) throw new Error(`puzzle/get_player_stats: HTTP ${res.status}`)
   const data = await res.json()
   return {
     totalPuzzles: data.total_puzzles as number,
