@@ -16,7 +16,7 @@ jest.mock('src/lib/posthogClient', () => ({
 const readings = () =>
   jest.mocked(trackBlogPostRead).mock.calls.map(([reading]) => reading)
 
-describe('reading a full-page post', () => {
+describe('reading a blog post', () => {
   // The article is 8,000 px tall on an 800 px screen, with sections at 1,000
   // and 5,000.
   let scrolled = 0

@@ -1,7 +1,7 @@
 /*
- * How far down a full-page blog post (the ones with an `article`) people get,
- * and for how long. PostHog's own page-leave events are off for the whole
- * site (posthog-browser-config), so nothing else records it.
+ * How far down a blog post people get, and for how long. PostHog's own
+ * page-leave events are off for the whole site (posthog-browser-config), so
+ * nothing else records it.
  *
  * Sent when the page is hidden, closed or left, not only at the end: phones
  * often drop a page in the background without closing it. Each one has the
@@ -11,7 +11,7 @@
 import { trackBlogPostRead } from 'src/lib/analytics'
 import { whenPageCloses } from 'src/lib/posthogClient'
 
-/** Starts timing `article` as it is read; returns what ends it. */
+/** Starts timing `article` as it is read; returns what ends it (usePostReading). */
 export const watchPostReading = (post: string, article: HTMLElement) => {
   let visibleMs = 0
   let visibleSince: number | null =
@@ -30,7 +30,7 @@ export const watchPostReading = (post: string, article: HTMLElement) => {
     if (seen <= percent) return
     percent = Math.min(100, seen)
     // The last section whose heading has been in the top half of the screen.
-    article.querySelectorAll('h2[id]').forEach((heading) => {
+    article.querySelectorAll('h1[id], h2[id]').forEach((heading) => {
       if (heading.getBoundingClientRect().top < window.innerHeight / 2) {
         section = heading.id
       }

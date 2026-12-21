@@ -9,7 +9,7 @@ import { Markdown } from 'src/components'
 import { DiscordIcon } from 'src/components/Common/Icons'
 import { DISCORD_URL } from 'src/lib/communityLinks'
 import { trackCommunityLinkClicked } from 'src/lib/analytics'
-import { watchPostReading } from 'src/lib/postReading'
+import { usePostReading } from 'src/hooks/usePostReading'
 import { getSortedPostsData, getPostData } from 'src/lib/blog/posts'
 
 const OG_IMAGE_URL = 'https://www.maiachess.com/assets/og-maia.png'
@@ -27,7 +27,6 @@ const EmbeddedArticle = ({ id, src }: { id: string; src: string }) => {
 
   useEffect(() => {
     let gone = false
-    let stopWatching: (() => void) | undefined
     const script = document.createElement('script')
     fetch(src)
       .then((r) => {
@@ -42,17 +41,17 @@ const EmbeddedArticle = ({ id, src }: { id: string; src: string }) => {
         setState('ready')
         const target = window.location.hash.slice(1)
         if (target) document.getElementById(target)?.scrollIntoView()
-        stopWatching = watchPostReading(id, ref.current)
       })
       .catch(() => {
         if (!gone) setState('error')
       })
     return () => {
       gone = true
-      stopWatching?.()
       script.remove()
     }
-  }, [id, src])
+  }, [src])
+
+  usePostReading(id, ref, state === 'ready')
 
   return (
     <>
@@ -65,6 +64,21 @@ const EmbeddedArticle = ({ id, src }: { id: string; src: string }) => {
       )}
       <div ref={ref} />
     </>
+  )
+}
+
+/* A post written in Markdown. */
+const MarkdownArticle = ({ id, content }: { id: string; content: string }) => {
+  const ref = useRef<HTMLDivElement>(null)
+  usePostReading(id, ref)
+
+  return (
+    <div
+      ref={ref}
+      className="prose prose-invert w-full max-w-none leading-relaxed md:prose-lg prose-headings:mb-2 prose-a:text-human-2 hover:prose-a:underline prose-ul:list-inside prose-ul:list-disc prose-img:mb-2 prose-hr:my-8 prose-hr:opacity-20 lg:max-w-[80ch]"
+    >
+      <Markdown>{content}</Markdown>
+    </div>
   )
 }
 
@@ -138,7 +152,7 @@ const BlogPost = ({ post }: BlogPostProps) => {
       {post.article ? (
         // A full page in the post's own light colours, under the usual header.
         <div className="relative z-[1] w-full bg-[#f7f5f1] text-[#3b3833]">
-          <EmbeddedArticle id={post.id} src={post.article} />
+          <EmbeddedArticle key={post.id} id={post.id} src={post.article} />
         </div>
       ) : (
         <div className="relative flex h-full flex-col items-center justify-center gap-5 py-[10%] md:py-[2%]">
@@ -194,9 +208,11 @@ const BlogPost = ({ post }: BlogPostProps) => {
                 ))}
               </div>
             </div>
-            <div className="prose prose-invert w-full max-w-none leading-relaxed md:prose-lg prose-headings:mb-2 prose-a:text-human-2 hover:prose-a:underline prose-ul:list-inside prose-ul:list-disc prose-img:mb-2 prose-hr:my-8 prose-hr:opacity-20 lg:max-w-[80ch]">
-              <Markdown>{post.content}</Markdown>
-            </div>
+            <MarkdownArticle
+              key={post.id}
+              id={post.id}
+              content={post.content}
+            />
             <a
               href={DISCORD_URL}
               onClick={() => trackCommunityLinkClicked('discord', 'blog_post')}

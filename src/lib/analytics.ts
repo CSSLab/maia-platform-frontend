@@ -916,7 +916,7 @@ export const trackCommunityLinkClicked = (
   safeTrack('community_link_clicked', { platform, placement })
 }
 
-/** How far a full-page post has been read so far (src/lib/postReading.ts). */
+/** How far a blog post has been read so far (src/lib/postReading.ts). */
 export const trackBlogPostRead = (reading: {
   post: string
   percent: number
