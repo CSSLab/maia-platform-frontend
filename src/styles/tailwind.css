@@ -149,6 +149,40 @@ svg {
   }
 }
 
+/* Play page, desktop: the board with a column either side. The board is
+   what matters most, so a narrow window takes width from the left column
+   first (22rem down to 14rem), then from the right (18rem down to 16rem),
+   and only then from the board. Once that would cost the board a tenth of
+   its size, the left column's panel moves under the board instead
+   (playInfoBelowBoard, in GameplayInterface.tsx, which repeats these
+   sizes). */
+.play-desktop {
+  container-type: inline-size;
+  /* 90% of the page, but nearly all of it when the window is narrow. */
+  width: max(90%, min(100% - 2rem, 76rem));
+  /* 31.5rem: the two column minimums and the two 0.75rem gaps. */
+  --play-board-size: min(75vh, calc(100cqw - 31.5rem));
+  /* The columns stay as tall as the board, down to a usable height. */
+  --play-column-height: max(var(--play-board-size), min(75vh, 34rem));
+}
+
+/* The left column's panel is under the board: the right column's 18rem
+   and one gap. */
+.play-desktop--info-below {
+  --play-board-size: min(75vh, calc(100cqw - 18.75rem));
+}
+
+@supports not (width: 1cqw) {
+  .play-desktop {
+    width: 90%;
+    --play-board-size: min(75vh, calc(90vw - 31.5rem));
+  }
+
+  .play-desktop--info-below {
+    --play-board-size: min(75vh, calc(90vw - 18.75rem));
+  }
+}
+
 .desktop-analysis-big-row-1-container {
   /* 2.5rem header + 0.75rem gap between two rows */
   height: calc((85vh - 0.75rem) / 2);
