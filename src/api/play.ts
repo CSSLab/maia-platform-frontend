@@ -114,6 +114,7 @@ export const fetchOpeningBookMoves = async (fen: string) => {
 
 const loadPlayPlayerStats = async () => {
   const res = await fetch(buildUrl('play/get_player_stats'))
+  if (!res.ok) throw new Error(`play/get_player_stats: HTTP ${res.status}`)
   const data = await res.json()
   return {
     playGamesPlayed: data.play_games_played as number,

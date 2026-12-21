@@ -26,6 +26,10 @@ class FakeWorker {
     this.onmessage?.({ data: { type: 'error', message } })
   }
 
+  failInference(id: number, message: string) {
+    this.onmessage?.({ data: { type: 'error', id, message } })
+  }
+
   inferences() {
     return this.posted.filter((m) => m.type === 'inference')
   }
@@ -138,6 +142,7 @@ describe('Maia inference queue', () => {
 
 describe('Maia start-up', () => {
   const originalWorker = global.Worker
+  const ABORTED = 'Aborted(). Build with -sASSERTIONS for more info.'
   const OUT_OF_MEMORY =
     "no available backend found. ERR: [wasm] RangeError: Out of memory, [cpu] Error: previous call to 'initWasm()' failed."
 
@@ -193,6 +198,20 @@ describe('Maia start-up', () => {
     expect(options.setStatus).toHaveBeenLastCalledWith('error')
   })
 
+  it('starts again when the runtime aborts or cannot hold the model', () => {
+    for (const message of [
+      ABORTED,
+      "Can't create a session. failed to allocate a buffer of size 45683801.",
+    ]) {
+      const { options } = makeMaia()
+      const first = FakeWorker.last
+      first.fail(message)
+
+      expect(first.terminated).toBe(true)
+      expect(options.setError).not.toHaveBeenCalled()
+    }
+  })
+
   it('reports other start-up errors at once', () => {
     const { options } = makeMaia()
     FakeWorker.last.fail('Failed to fetch model')
@@ -200,5 +219,109 @@ describe('Maia start-up', () => {
     expect(FakeWorker.last.terminated).toBe(false)
     expect(options.setError).toHaveBeenCalledWith('Failed to fetch model')
     expect(options.setStatus).toHaveBeenLastCalledWith('error')
+  })
+})
+
+describe('Maia runtime abort', () => {
+  const originalWorker = global.Worker
+  const ABORTED = 'Aborted(). Build with -sASSERTIONS for more info.'
+
+  beforeEach(() => {
+    ;(global as unknown as { Worker: unknown }).Worker = FakeWorker
+    jest.useFakeTimers()
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  afterAll(() => {
+    ;(global as unknown as { Worker: unknown }).Worker = originalWorker
+  })
+
+  const makeMaia = () => {
+    const options = {
+      model: '/maia3/test.onnx',
+      modelVersion: '3',
+      setStatus: jest.fn(),
+      setProgress: jest.fn(),
+      setError: jest.fn(),
+      onInferenceFailed: jest.fn(),
+    }
+    return { maia: new Maia(options), options }
+  }
+
+  it('fails what is waiting and starts again in a new worker', async () => {
+    const { maia, options } = makeMaia()
+    const first = FakeWorker.last
+
+    const inFlight = maia.batchEvaluateMaia3([FEN], [1500], [1500])
+    const queued = maia.batchEvaluateMaia3([FEN], [1500], [1500])
+    const [request] = first.inferences()
+    first.failInference(request.id as number, ABORTED)
+
+    await expect(inFlight).rejects.toThrow(ABORTED)
+    await expect(queued).rejects.toThrow(ABORTED)
+    expect(options.onInferenceFailed).toHaveBeenCalledWith(ABORTED)
+    expect(first.terminated).toBe(true)
+    expect(first.inferences()).toHaveLength(1)
+    expect(options.setError).not.toHaveBeenCalled()
+    expect(options.setStatus).toHaveBeenLastCalledWith('loading')
+
+    jest.advanceTimersByTime(MAIA_RESTART_DELAYS_MS[0])
+    const second = FakeWorker.last
+    expect(second).not.toBe(first)
+    expect(second.posted).toEqual([
+      { type: 'init', modelUrl: '/maia3/test.onnx', modelVersion: '3' },
+    ])
+
+    // The new worker takes requests.
+    const again = maia.batchEvaluateMaia3([FEN], [1500], [1500])
+    const [retry] = second.inferences()
+    second.answer(retry.id as number, 1)
+    await expect(again).resolves.toBeDefined()
+  })
+
+  it('reports the error once starting again has not helped', async () => {
+    const { maia, options } = makeMaia()
+    const abortOnce = async () => {
+      const worker = FakeWorker.last
+      const request = maia.batchEvaluateMaia3([FEN], [1500], [1500])
+      const [sent] = worker.inferences()
+      worker.failInference(sent.id as number, ABORTED)
+      await expect(request).rejects.toThrow(ABORTED)
+      return worker
+    }
+    for (const delay of MAIA_RESTART_DELAYS_MS) {
+      await abortOnce()
+      jest.advanceTimersByTime(delay)
+    }
+    const last = await abortOnce()
+
+    expect(last.terminated).toBe(true)
+    expect(options.setError).toHaveBeenCalledWith(ABORTED)
+    expect(options.setStatus).toHaveBeenLastCalledWith('error')
+    await expect(
+      maia.batchEvaluateMaia3([FEN], [1500], [1500]),
+    ).rejects.toThrow('Worker not initialized')
+  })
+
+  it('keeps the worker after any other failed request', async () => {
+    const { maia, options } = makeMaia()
+    const worker = FakeWorker.last
+
+    const failed = maia.batchEvaluateMaia3([FEN], [1500], [1500])
+    const next = maia.batchEvaluateMaia3([FEN], [1500], [1500])
+    const [request] = worker.inferences()
+    worker.failInference(request.id as number, 'Model not initialized')
+
+    await expect(failed).rejects.toThrow('Model not initialized')
+    expect(options.onInferenceFailed).toHaveBeenCalledWith(
+      'Model not initialized',
+    )
+    expect(worker.terminated).toBe(false)
+    const [, second] = worker.inferences()
+    worker.answer(second.id as number, 1)
+    await expect(next).resolves.toBeDefined()
   })
 })

@@ -274,7 +274,11 @@ export const useEngineAnalysis = (
     }
 
     const timeoutId = setTimeout(() => {
-      attemptMaiaAnalysis()
+      // A failed request is Maia's to report and recover from (see
+      // MaiaEngineContext); this runs again when Maia is ready again.
+      attemptMaiaAnalysis().catch((error) => {
+        console.warn('Maia analysis failed:', error)
+      })
     }, ANALYSIS_DELAY_MS)
 
     return () => {

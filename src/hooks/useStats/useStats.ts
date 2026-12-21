@@ -54,7 +54,11 @@ export const useStats = (
       }))
     }
 
-    statsLoader()
+    // Without an answer the page shows no rating or totals; the game or
+    // puzzle itself doesn't need them.
+    statsLoader().catch((error) => {
+      console.warn('Failed to load player stats:', error)
+    })
   }, [])
 
   const incrementStats: IncrementStatsFunction = useCallback(
