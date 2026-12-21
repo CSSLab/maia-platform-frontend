@@ -1,4 +1,4 @@
-import type { PostHog } from 'posthog-js'
+import type { CaptureOptions, PostHog } from 'posthog-js'
 import { looksAutomated } from 'src/lib/looksAutomated'
 import { DIRECT_POSTHOG_HOST, pickPostHogRoute } from 'src/lib/posthogHost'
 
@@ -20,9 +20,13 @@ export const registerProperties = (properties: Properties) => {
   client?.register(properties)
 }
 
-export const capture = (event: string, properties?: Properties) => {
+export const capture = (
+  event: string,
+  properties?: Properties,
+  ...options: CaptureOptions[]
+) => {
   if (client) {
-    client.capture(event, properties)
+    client.capture(event, properties, ...options)
   } else if (pending.length < MAX_PENDING) {
     pending.push([event, properties, new Date()])
   }
