@@ -8,6 +8,7 @@ import {
   nearestMove,
   shareText,
 } from './movesByRatingLayout'
+import { useTweenedHeights } from './movesByRatingTween'
 
 export interface MovesByRatingAreaProps {
   displayedMoves: { [key: string]: number }[] | undefined
@@ -34,18 +35,17 @@ const halo = {
   strokeLinejoin: 'round' as const,
 }
 
-const pathOf = (
-  values: number[],
-  x: (i: number) => number,
-  y: (v: number) => number,
-) =>
-  'M' + values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('L')
+/** A line through its heights in pixels, one for every rating. */
+const pathOf = (heights: number[], x: (i: number) => number) =>
+  'M' + heights.map((py, i) => `${x(i).toFixed(1)},${py.toFixed(1)}`).join('L')
 
 /**
  * The Moves by Rating chart: each move's probability at every rating from 600
  * to 2600, in the move's colour over a soft wash of it, named at the line's
  * end and at a strong peak, its share beside its point at the chosen rating
- * (see movesByRatingLayout). Hovering (or tapping) a move brings it to the
+ * (see movesByRatingLayout). From one position to the next the lines move to
+ * their new places and the names fade in there (see movesByRatingTween).
+ * Hovering (or tapping) a move brings it to the
  * front and fades the others; the readout lists every move at the rating
  * under the pointer.
  */
@@ -108,6 +108,8 @@ export const MovesByRatingArea: React.FC<MovesByRatingAreaProps> = ({
         : null,
     [lines, selectedRating, size, ratings],
   )
+
+  const { heights, settled } = useTweenedHeights(layout)
 
   useEffect(() => setHover(null), [displayedMoves])
 
@@ -179,7 +181,7 @@ export const MovesByRatingArea: React.FC<MovesByRatingAreaProps> = ({
               gradientUnits="userSpaceOnUse"
               x1={0}
               x2={0}
-              y1={Math.min(...l.values.map(y))}
+              y1={Math.min(...heights[l.key])}
               y2={y(0)}
             >
               <stop offset="0%" stopColor={l.color} stopOpacity={0.2} />
@@ -238,7 +240,9 @@ export const MovesByRatingArea: React.FC<MovesByRatingAreaProps> = ({
         {[...kept].reverse().map((l) => (
           <path
             key={l.key}
-            d={pathOf(l.values, x, y) + `L${x(last)},${y(0)}L${x(0)},${y(0)}Z`}
+            d={
+              pathOf(heights[l.key], x) + `L${x(last)},${y(0)}L${x(0)},${y(0)}Z`
+            }
             fill={`url(#wash-${uid}-${l.key})`}
             opacity={!hot || hot === l.key ? 1 : 0.15}
           />
@@ -266,7 +270,7 @@ export const MovesByRatingArea: React.FC<MovesByRatingAreaProps> = ({
         {order.map((l) => (
           <g key={l.key} data-move={l.key} opacity={opacity(l.key)}>
             <path
-              d={pathOf(l.values, x, y)}
+              d={pathOf(heights[l.key], x)}
               fill="none"
               stroke={l.color}
               strokeWidth={widthOf[l.key]}
@@ -275,7 +279,7 @@ export const MovesByRatingArea: React.FC<MovesByRatingAreaProps> = ({
             />
             <circle
               cx={x(index)}
-              cy={y(l.values[index])}
+              cy={heights[l.key][index]}
               r={3.5}
               fill={l.color}
               stroke={PANEL}
@@ -284,88 +288,100 @@ export const MovesByRatingArea: React.FC<MovesByRatingAreaProps> = ({
           </g>
         ))}
 
-        {layout.peakLabels.map((p) => {
-          const l = lineOf[p.key]
-          return (
-            <g key={`peak-${p.key}`} data-move={p.key} opacity={opacity(p.key)}>
-              <path
-                d={`M${p.px},${p.py - 4}L${p.px},${p.y + layout.nameSize / 2}`}
-                fill="none"
-                stroke={l.color}
-                strokeWidth={1.25}
-                strokeLinecap="round"
-              />
-              <text
-                x={p.x}
-                y={p.y}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontSize={layout.nameSize}
-                fontWeight={600}
-                fill={names[p.key]}
-                {...halo}
+        <g opacity={settled}>
+          {layout.peakLabels.map((p) => {
+            const l = lineOf[p.key]
+            return (
+              <g
+                key={`peak-${p.key}`}
+                data-move={p.key}
+                opacity={opacity(p.key)}
               >
-                {l.san}
-              </text>
-            </g>
-          )
-        })}
-
-        {layout.markerLabels.map((m) => {
-          const l = lineOf[m.key]
-          return (
-            <g key={`at-${m.key}`} data-move={m.key} opacity={opacity(m.key)}>
-              {m.y !== m.py ? (
                 <path
-                  d={`M${m.px + m.side * 3},${m.py - 3}L${m.px + m.side * 7},${m.y}`}
+                  d={`M${p.px},${p.py - 4}L${p.px},${p.y + layout.nameSize / 2}`}
                   fill="none"
                   stroke={l.color}
                   strokeWidth={1.25}
                   strokeLinecap="round"
                 />
-              ) : null}
-              <text
-                x={m.x}
-                y={m.y}
-                textAnchor={m.side > 0 ? 'start' : 'end'}
-                dominantBaseline="central"
-                fontSize={layout.nameSize}
-                fontWeight={600}
-                {...halo}
-              >
-                <tspan fill={names[m.key]}>{shareText(l.values[index])}</tspan>
-              </text>
-            </g>
-          )
-        })}
+                <text
+                  x={p.x}
+                  y={p.y}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontSize={layout.nameSize}
+                  fontWeight={600}
+                  fill={names[p.key]}
+                  {...halo}
+                >
+                  {l.san}
+                </text>
+              </g>
+            )
+          })}
 
-        {layout.rightLabels.map((r) => {
-          const l = lineOf[r.key]
-          return (
-            <g key={`end-${r.key}`} data-move={r.key} opacity={opacity(r.key)}>
-              {Math.abs(r.y - r.lineY) > 1 ? (
-                <path
-                  d={`M${x(last) + 3},${r.lineY}L${x(last) + 9},${r.y}`}
-                  fill="none"
-                  stroke={l.color}
-                  strokeWidth={1.25}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              ) : null}
-              <text
-                x={x(last) + 12}
-                y={r.y}
-                dominantBaseline="central"
-                fontSize={r.size}
-                fontWeight={600}
-                fill={names[r.key]}
+          {layout.markerLabels.map((m) => {
+            const l = lineOf[m.key]
+            return (
+              <g key={`at-${m.key}`} data-move={m.key} opacity={opacity(m.key)}>
+                {m.y !== m.py ? (
+                  <path
+                    d={`M${m.px + m.side * 3},${m.py - 3}L${m.px + m.side * 7},${m.y}`}
+                    fill="none"
+                    stroke={l.color}
+                    strokeWidth={1.25}
+                    strokeLinecap="round"
+                  />
+                ) : null}
+                <text
+                  x={m.x}
+                  y={m.y}
+                  textAnchor={m.side > 0 ? 'start' : 'end'}
+                  dominantBaseline="central"
+                  fontSize={layout.nameSize}
+                  fontWeight={600}
+                  {...halo}
+                >
+                  <tspan fill={names[m.key]}>
+                    {shareText(l.values[index])}
+                  </tspan>
+                </text>
+              </g>
+            )
+          })}
+
+          {layout.rightLabels.map((r) => {
+            const l = lineOf[r.key]
+            return (
+              <g
+                key={`end-${r.key}`}
+                data-move={r.key}
+                opacity={opacity(r.key)}
               >
-                {l.san}
-              </text>
-            </g>
-          )
-        })}
+                {Math.abs(r.y - r.lineY) > 1 ? (
+                  <path
+                    d={`M${x(last) + 3},${r.lineY}L${x(last) + 9},${r.y}`}
+                    fill="none"
+                    stroke={l.color}
+                    strokeWidth={1.25}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                ) : null}
+                <text
+                  x={x(last) + 12}
+                  y={r.y}
+                  dominantBaseline="central"
+                  fontSize={r.size}
+                  fontWeight={600}
+                  fill={names[r.key]}
+                >
+                  {l.san}
+                </text>
+              </g>
+            )
+          })}
+        </g>
 
         {hover ? (
           <line
