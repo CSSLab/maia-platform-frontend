@@ -50,6 +50,15 @@ const menuProps = (setOpen: (open: boolean) => void) => ({
   },
 })
 
+// The events the header points at: a pill each at the end of the nav list.
+const EVENT_PILLS = [
+  {
+    href: '/live/wrb-2026',
+    label: 'World Rapid and Blitz 2026, live',
+    lines: ['RAPID', '& BLITZ'],
+  },
+]
+
 export const Header: React.FC = () => {
   const [showMenu, setShowMenu] = useState(false)
   const [showPlayDropdown, setShowPlayDropdown] = useState(false)
@@ -446,6 +455,28 @@ export const Header: React.FC = () => {
               )}
             </AnimatePresence>
           </div>
+          {EVENT_PILLS.map((pill) => (
+            <Link
+              key={pill.href}
+              href={pill.href}
+              aria-label={pill.label}
+              className={`ml-2 flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-semibold leading-[11px] transition-colors duration-200 ${
+                router.asPath.startsWith(pill.href)
+                  ? 'border-human-1/70 bg-human-4/30 text-white'
+                  : 'border-human-2/50 bg-human-4/15 text-human-1 hover:border-human-1/70 hover:bg-human-4/25 hover:text-white'
+              }`}
+            >
+              <span className="relative flex h-1.5 w-1.5 shrink-0">
+                <span className="absolute h-full w-full animate-ping rounded-full bg-human-1/60" />
+                <span className="relative h-1.5 w-1.5 rounded-full bg-human-1" />
+              </span>
+              <span className="flex flex-col items-center text-center">
+                {pill.lines.map((line) => (
+                  <span key={line}>{line}</span>
+                ))}
+              </span>
+            </Link>
+          ))}
         </div>
       </div>
       <div
@@ -507,6 +538,17 @@ export const Header: React.FC = () => {
             </button>
           </div>
           <div className="flex w-full flex-1 flex-col gap-5 overflow-y-auto px-12 py-6 tracking-wider">
+            {EVENT_PILLS.map((pill) => (
+              <Link
+                key={pill.href}
+                href={pill.href}
+                onClick={() => setShowMenu(false)}
+                className="flex items-center gap-2 font-semibold uppercase text-human-1"
+              >
+                <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-human-1" />
+                {pill.lines.join(' ')}
+              </Link>
+            ))}
             <div className="flex flex-col items-start justify-center gap-3">
               <p>PLAY</p>
               <div className="ml-4 flex flex-col items-start justify-center gap-2">
