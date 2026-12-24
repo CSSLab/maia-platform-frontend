@@ -4,6 +4,7 @@ import { useRouter } from 'next/router'
 import Link from 'src/components/Common/Link'
 
 import { GameRow, LiveDot, SlimBar, gamePoints } from './boardParts'
+import { countdownParts, eventStart } from './countdown'
 import {
   LiveBoard,
   LivePlayer,
@@ -124,6 +125,56 @@ const startsAt = (utc: string | null | undefined) => {
     : `${t.toLocaleDateString([], { weekday: 'short' })} ${time}`
 }
 
+/** Before the first round: how long until it starts, counted down each second. */
+const Countdown: React.FC<{ start: number }> = ({ start }) => {
+  const now = useNow(1000)
+  const left = countdownParts(start - now)
+  const when = new Date(start).toLocaleString([], {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+  const plural = (n: number, unit: string) => (n === 1 ? unit : `${unit}s`)
+  // The days are left out on the last day.
+  const cells: [string, string][] = left
+    ? [
+        ...(left.days > 0
+          ? [[String(left.days), plural(left.days, 'day')] as [string, string]]
+          : []),
+        [String(left.hours).padStart(2, '0'), plural(left.hours, 'hour')],
+        [String(left.minutes).padStart(2, '0'), plural(left.minutes, 'minute')],
+        [String(left.seconds).padStart(2, '0'), plural(left.seconds, 'second')],
+      ]
+    : []
+  return (
+    <section
+      aria-label="Time until the first round"
+      className="mt-5 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-7 text-center"
+    >
+      <p className="text-sm text-secondary">
+        {left
+          ? 'The first round starts in'
+          : 'The first round is about to start'}
+      </p>
+      {left ? (
+        <div role="timer" className="mt-3 flex justify-center gap-5 sm:gap-9">
+          {cells.map(([n, label]) => (
+            <div key={label.replace(/s$/, '')} className="w-14 sm:w-20">
+              <div className="text-4xl font-semibold tabular-nums text-primary sm:text-5xl">
+                {n}
+              </div>
+              <div className="mt-1 text-xs text-secondary">{label}</div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <p className="mt-4 text-sm text-secondary">{when}</p>
+    </section>
+  )
+}
+
 /** The round on the page, the way to the one before and the next, and how far along it is. */
 const RoundLine: React.FC<{
   section: LiveSection
@@ -235,6 +286,7 @@ export const LiveLobby: React.FC<{ eventId: string }> = ({ eventId }) => {
   const live = boards.filter((b) => b.status === 'live').length
   const done = boards.filter((b) => b.status === 'done').length
   const href = (b: LiveBoard) => `/live/${eventId}/${b.game_id}`
+  const start = useMemo(() => eventStart(event), [event])
   // Only the sections that have begun, once one has.
   const started = (event?.sections ?? []).filter((s) => s.rounds.length > 0)
   const sections = started.length > 0 ? started : (event?.sections ?? [])
@@ -260,6 +312,8 @@ export const LiveLobby: React.FC<{ eventId: string }> = ({ eventId }) => {
       <h1 className="text-2xl font-semibold tracking-tight text-primary md:text-3xl">
         {event?.name ?? ' '}
       </h1>
+
+      {start != null ? <Countdown start={start} /> : null}
 
       {sections.length > 1 ? (
         <div className="-mx-4 mt-4 flex gap-5 overflow-x-auto border-b border-white/10 px-4 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
@@ -375,7 +429,9 @@ export const LiveLobby: React.FC<{ eventId: string }> = ({ eventId }) => {
               </div>
               {listed.length === 0 ? (
                 <p className="px-2 py-6 text-sm text-secondary">
-                  No game matches.
+                  {boards.length === 0
+                    ? 'The pairings appear here once the round is set.'
+                    : 'No game matches.'}
                 </p>
               ) : null}
 
