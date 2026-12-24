@@ -2514,12 +2514,12 @@ const Analysis: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={handleToggleAnalysis}
-                  className={`flex items-center gap-1 rounded bg-human-4/30 px-2 py-1 text-xxs text-human-2 duration-200 hover:bg-human-4/50 md:hidden md:text-sm ${
+                  className={`flex h-8 items-center gap-1 rounded bg-human-4/30 px-2 text-xs text-human-2 duration-200 hover:bg-human-4/50 md:hidden md:text-sm ${
                     analysisEnabled ? 'text-human-2' : 'text-white/80'
                   }`}
                   aria-pressed={analysisEnabled}
                 >
-                  <span className="material-symbols-outlined text-xxs md:text-sm">
+                  <span className="material-symbols-outlined !text-sm">
                     {analysisEnabled ? 'visibility_off' : 'visibility'}
                   </span>
                   <span>{analysisEnabled ? 'Hide' : 'Show'}</span>
@@ -2528,10 +2528,10 @@ const Analysis: React.FC<Props> = ({
             >
               <NestedGameInfo />
             </GameInfo>
-            <div className="flex w-full flex-col items-center px-3">
-              <div className="pointer-events-none mb-0.5 grid h-5 w-full max-w-[560px] grid-cols-[30px_minmax(0,1fr)_30px] items-center gap-3">
+            <div className="flex w-full flex-col items-center px-2">
+              <div className="pointer-events-none mb-0.5 grid h-5 w-full max-w-[560px] grid-cols-[26px_minmax(0,1fr)_26px] items-center gap-2">
                 <div className="flex justify-center">
-                  <span className="translate-y-px whitespace-nowrap text-[8px] font-extrabold leading-none text-human-2">
+                  <span className="translate-y-px whitespace-nowrap text-[10px] font-extrabold leading-none text-human-2">
                     Maia %
                   </span>
                 </div>
@@ -2547,7 +2547,7 @@ const Analysis: React.FC<Props> = ({
                   </div>
                   <AnalysisArrowLegend
                     labelMode="short"
-                    className="translate-y-px justify-center gap-x-3 self-center text-[8px] font-semibold"
+                    className="translate-y-px justify-center gap-x-3 self-center text-[10px] font-semibold"
                   />
                   <div className="absolute right-[10%] top-1/2 -translate-y-1/2">
                     <MaterialBalance
@@ -2560,12 +2560,12 @@ const Analysis: React.FC<Props> = ({
                   </div>
                 </div>
                 <div className="flex justify-center">
-                  <span className="translate-y-px whitespace-nowrap text-[8px] font-extrabold leading-none text-engine-2">
+                  <span className="translate-y-px whitespace-nowrap text-[10px] font-extrabold leading-none text-engine-2">
                     SF Eval
                   </span>
                 </div>
               </div>
-              <div className="grid w-full max-w-[560px] grid-cols-[30px_minmax(0,1fr)_30px] items-stretch gap-3">
+              <div className="grid w-full max-w-[560px] grid-cols-[26px_minmax(0,1fr)_26px] items-stretch gap-2">
                 <div className="pointer-events-none flex min-h-0 min-w-0 justify-center self-stretch">
                   <AnalysisMaiaWinrateBar
                     hasValue={renderedMaiaWhiteWinBar.hasValue}

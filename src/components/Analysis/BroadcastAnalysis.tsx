@@ -709,18 +709,24 @@ export const BroadcastAnalysis: React.FC<Props> = ({
           </span>
         </div>
       </div>
-      <div className="flex w-full items-center justify-between text-xs md:hidden">
-        <div className="flex items-center gap-1">
-          <span className="inline-flex w-4 items-center justify-center">
+      {/* A phone's one line: a long name is cut short rather than wrapped,
+          so the board stays where it is. */}
+      <div className="flex w-full items-center justify-between gap-2 text-xs md:hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <span className="inline-flex w-4 shrink-0 items-center justify-center">
             <div className="h-2 w-2 rounded-full bg-white" />
           </span>
-          <span className="font-medium">{game.whitePlayer.name}</span>
+          <span className="truncate font-medium">{game.whitePlayer.name}</span>
           {game.whitePlayer.rating && (
             <span className="text-primary/60">({game.whitePlayer.rating})</span>
           )}
-          <BroadcastClock clocks={clocks} color="white" className="text-xxs" />
+          <BroadcastClock
+            clocks={clocks}
+            color="white"
+            className="shrink-0 text-xs"
+          />
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {broadcastController.broadcastState.isLive && !game.termination ? (
             <span className="font-medium text-red-400">LIVE</span>
           ) : game.termination?.winner === 'none' ? (
@@ -737,15 +743,19 @@ export const BroadcastAnalysis: React.FC<Props> = ({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1">
-          <span className="inline-flex w-4 items-center justify-center">
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
+          <span className="inline-flex w-4 shrink-0 items-center justify-center">
             <div className="h-2 w-2 rounded-full border-[0.5px] bg-black" />
           </span>
-          <span className="font-medium">{game.blackPlayer.name}</span>
+          <span className="truncate font-medium">{game.blackPlayer.name}</span>
           {game.blackPlayer.rating && (
             <span className="text-primary/60">({game.blackPlayer.rating})</span>
           )}
-          <BroadcastClock clocks={clocks} color="black" className="text-xxs" />
+          <BroadcastClock
+            clocks={clocks}
+            color="black"
+            className="shrink-0 text-xs"
+          />
         </div>
       </div>
     </div>
@@ -1091,10 +1101,10 @@ export const BroadcastAnalysis: React.FC<Props> = ({
             >
               <NestedGameInfo />
             </GameInfo>
-            <div className="flex w-full flex-col items-center px-3">
-              <div className="pointer-events-none mb-0.5 grid h-5 w-full max-w-[560px] grid-cols-[30px_minmax(0,1fr)_30px] items-center gap-3">
+            <div className="flex w-full flex-col items-center px-2">
+              <div className="pointer-events-none mb-0.5 grid h-5 w-full max-w-[560px] grid-cols-[26px_minmax(0,1fr)_26px] items-center gap-2">
                 <div className="flex justify-center">
-                  <span className="translate-y-px whitespace-nowrap text-[8px] font-extrabold leading-none text-human-2">
+                  <span className="translate-y-px whitespace-nowrap text-[10px] font-extrabold leading-none text-human-2">
                     Maia %
                   </span>
                 </div>
@@ -1110,7 +1120,7 @@ export const BroadcastAnalysis: React.FC<Props> = ({
                   </div>
                   <AnalysisArrowLegend
                     labelMode="short"
-                    className="translate-y-px justify-center gap-x-3 self-center text-[8px] font-semibold"
+                    className="translate-y-px justify-center gap-x-3 self-center text-[10px] font-semibold"
                   />
                   <div className="absolute right-[10%] top-1/2 -translate-y-1/2">
                     <MaterialBalance
@@ -1123,12 +1133,12 @@ export const BroadcastAnalysis: React.FC<Props> = ({
                   </div>
                 </div>
                 <div className="flex justify-center">
-                  <span className="translate-y-px whitespace-nowrap text-[8px] font-extrabold leading-none text-engine-2">
+                  <span className="translate-y-px whitespace-nowrap text-[10px] font-extrabold leading-none text-engine-2">
                     SF Eval
                   </span>
                 </div>
               </div>
-              <div className="grid w-full max-w-[560px] grid-cols-[30px_minmax(0,1fr)_30px] items-stretch gap-3">
+              <div className="grid w-full max-w-[560px] grid-cols-[26px_minmax(0,1fr)_26px] items-stretch gap-2">
                 <div className="pointer-events-none flex min-h-0 min-w-0 justify-center self-stretch">
                   <AnalysisMaiaWinrateBar
                     hasValue={displayedMaiaWhiteWinBar.hasValue}

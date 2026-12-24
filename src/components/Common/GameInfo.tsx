@@ -62,13 +62,15 @@ export const GameInfo: React.FC<Props> = ({
       id="analysis-game-list"
       className={
         embedded
-          ? 'flex w-full flex-col items-start justify-start gap-1 overflow-hidden border-b border-t border-glass-border bg-transparent px-4 py-2 md:border md:p-3'
-          : 'flex w-full flex-col items-start justify-start gap-1 overflow-hidden border border-b border-t border-glass-border bg-glass px-4 py-2 backdrop-blur-md md:rounded-md md:border md:p-3'
+          ? 'flex w-full flex-col items-start justify-start gap-1 overflow-hidden border-b border-t border-glass-border bg-transparent px-3 py-1.5 md:border md:p-3'
+          : 'flex w-full flex-col items-start justify-start gap-1 overflow-hidden border border-b border-t border-glass-border bg-glass px-3 py-1.5 backdrop-blur-md md:rounded-md md:border md:p-3'
       }
     >
       <div className="flex w-full items-center justify-between">
         <div className="flex items-center justify-start gap-1 md:gap-1.5">
-          <span className="material-symbols-outlined inline-flex w-4 items-center justify-center text-base md:w-5 md:text-xl">
+          {/* Left out on a narrow phone, where the row's buttons need the
+              room. */}
+          <span className="material-symbols-outlined !hidden w-4 items-center justify-center text-base min-[400px]:!inline-flex md:w-5 md:text-xl">
             {icon}
           </span>
           <div className="flex items-center gap-1">
@@ -76,14 +78,14 @@ export const GameInfo: React.FC<Props> = ({
               {title}
             </h2>
             {currentMaiaModel && setCurrentMaiaModel && (
-              <div className="flex items-center gap-1 text-xs leading-none md:hidden md:text-sm">
-                <span>using</span>
+              <div className="flex items-center gap-1 text-xs leading-none text-white/70 md:hidden md:text-sm">
+                <span className="hidden min-[400px]:inline">using</span>
                 <div className="relative inline-flex items-center gap-0.5">
                   <select
                     ref={maiaSelectRef}
                     aria-label="Maia model"
                     value={currentMaiaModel}
-                    className="edge-dark-select cursor-pointer appearance-none bg-transparent leading-none focus:outline-none"
+                    className="edge-dark-select h-8 cursor-pointer appearance-none bg-transparent leading-none focus:outline-none md:h-auto"
                     onChange={(e) => setCurrentMaiaModel(e.target.value)}
                   >
                     {MAIA_MODELS?.map((model) => (
@@ -94,7 +96,7 @@ export const GameInfo: React.FC<Props> = ({
                   </select>
                   <button
                     type="button"
-                    className="material-symbols-outlined -ml-0.5 inline-flex h-4 items-center justify-center self-center align-middle text-sm leading-none"
+                    className="material-symbols-outlined -ml-0.5 inline-flex h-8 w-4 items-center justify-center self-center align-middle text-sm leading-none md:h-4 md:w-auto"
                     onMouseDown={(e) => {
                       e.preventDefault()
                       openMaiaModelPicker()
@@ -141,15 +143,15 @@ export const GameInfo: React.FC<Props> = ({
             </div>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
           {mobileActions}
           {showGameListButton && (
             <button
               type="button"
-              className="flex items-center gap-1 rounded bg-human-4/30 px-2 py-1 text-xxs text-human-2 duration-200 hover:bg-human-4/50 md:hidden md:text-sm"
+              className="flex h-8 items-center gap-1 rounded bg-human-4/30 px-2 text-xs text-human-2 duration-200 hover:bg-human-4/50 md:hidden md:text-sm"
               onClick={onGameListClick}
             >
-              <span className="material-symbols-outlined text-xxs md:text-sm">
+              <span className="material-symbols-outlined !text-sm">
                 format_list_bulleted
               </span>
               <span>
@@ -159,7 +161,7 @@ export const GameInfo: React.FC<Props> = ({
           )}
           <button
             type="button"
-            className="material-symbols-outlined text-lg duration-200 hover:text-human-3 focus:outline-none"
+            className="material-symbols-outlined flex h-8 w-6 items-center justify-center text-lg duration-200 hover:text-human-3 focus:outline-none md:h-auto md:w-auto"
             onClick={(e) => {
               e.preventDefault()
               e.stopPropagation()

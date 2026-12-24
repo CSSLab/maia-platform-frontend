@@ -1579,7 +1579,7 @@ const SelectedPanel: React.FC<{
 }) => (
   <div
     id="opening-drill-selected"
-    className={`flex w-full flex-col overflow-hidden ${activeTab !== 'selected' ? 'hidden' : 'flex'}`}
+    className={`min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab !== 'selected' ? 'hidden' : 'flex'}`}
   >
     <div className="flex h-16 flex-col justify-center gap-1 border-b border-glass-border p-4">
       <h2 className="text-lg font-bold">Selected ({selections.length})</h2>
@@ -3219,7 +3219,11 @@ export const OpeningSelectionModal: React.FC<Props> = ({
         />
 
         {/* Main Content - Responsive Layout */}
-        <div className="grid w-full flex-1 grid-cols-1 overflow-hidden md:grid-cols-[320px_minmax(0,1fr)]">
+        {/* On a phone the Selected tab takes this area's place: left in, its
+            empty box would push the selections to the foot of the dialog. */}
+        <div
+          className={`w-full flex-1 grid-cols-1 overflow-hidden md:grid-cols-[320px_minmax(0,1fr)] ${activeTab === 'selected' ? 'hidden md:grid' : 'grid'}`}
+        >
           <BrowsePanel
             activeTab={activeTab}
             filteredOpenings={filteredOpenings}
@@ -3306,7 +3310,9 @@ export const OpeningSelectionModal: React.FC<Props> = ({
         </div>
 
         {/* Mobile-only Selected Panel */}
-        <div className="w-full md:hidden">
+        <div
+          className={`w-full md:hidden ${activeTab === 'selected' ? 'flex min-h-0 flex-1 flex-col' : ''}`}
+        >
           <SelectedPanel
             activeTab={activeTab}
             selections={selections}

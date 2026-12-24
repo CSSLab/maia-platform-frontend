@@ -218,7 +218,9 @@ const BroadcastsPage: NextPage = () => {
                       <motion.div
                         key={broadcast.tour.id}
                         className={`from-white/8 to-white/4 hover:from-white/12 hover:to-white/6 group relative flex flex-col overflow-hidden rounded-lg border border-glass-border bg-gradient-to-br backdrop-blur-md transition-all duration-300 hover:border-glass-border ${
-                          section.type === 'official-active' ? 'w-[280px]' : ''
+                          section.type === 'official-active'
+                            ? 'w-full sm:w-[280px]'
+                            : ''
                         }`}
                         variants={{
                           initial: { opacity: 0, y: 15 },
@@ -232,7 +234,7 @@ const BroadcastsPage: NextPage = () => {
                         <div className="flex flex-1 flex-col gap-3 p-4">
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0 flex-1">
-                              <h3 className="line-clamp-2 text-base font-semibold text-white/95 transition-colors duration-300 group-hover:text-white">
+                              <h3 className="line-clamp-3 text-base font-semibold text-white/95 transition-colors duration-300 group-hover:text-white sm:line-clamp-2">
                                 {broadcast.tour.name}
                               </h3>
                               {hasOngoingRounds && isActive && (

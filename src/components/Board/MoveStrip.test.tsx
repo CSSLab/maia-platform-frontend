@@ -32,6 +32,7 @@ const renderStrip = (
   currentNode: GameNode,
   placeholder?: string,
   flip?: boolean,
+  from?: GameNode,
 ) => {
   const goToNode = jest.fn()
   const goToPreviousNode = jest.fn()
@@ -51,7 +52,7 @@ const renderStrip = (
         plyCount: 0,
       }}
     >
-      <MoveStrip placeholder={placeholder} flip={flip} />
+      <MoveStrip placeholder={placeholder} flip={flip} from={from} />
     </TreeControllerContext.Provider>,
   )
   return { goToNode, goToPreviousNode, setOrientation }
@@ -107,5 +108,27 @@ describe("a phone's row of moves", () => {
     const tree = treeOf(['e4'])
     renderStrip(tree, tree.getRoot())
     expect(screen.queryByLabelText('Flip the board')).toBeNull()
+  })
+
+  it('begins at a given position, as a drill does after its opening', () => {
+    const tree = treeOf(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'])
+    const line = tree.getMainLine()
+    const opening = line[4]
+    renderStrip(tree, line[5], undefined, false, opening)
+    expect(screen.queryByText('e4')).toBeNull()
+    expect(screen.queryByText('Nc6')).toBeNull()
+    expect(screen.getByText('Bc4')).toBeTruthy()
+    expect(screen.getByText('3.')).toBeTruthy()
+  })
+
+  it('does not step back past that position', () => {
+    const tree = treeOf(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'])
+    const opening = tree.getMainLine()[4]
+    renderStrip(tree, opening, 'The opening is on the board.', false, opening)
+    expect(
+      (screen.getByLabelText('Previous move') as HTMLButtonElement).disabled,
+    ).toBe(true)
+    // The move after it is in the row, so there is a way forward.
+    expect(screen.getByLabelText('Latest move')).toBeTruthy()
   })
 })

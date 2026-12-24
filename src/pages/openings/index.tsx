@@ -56,6 +56,8 @@ import {
   AnalysisStockfishEvalBar,
 } from 'src/components/Analysis/BoardChrome'
 import { MaterialBalance } from 'src/components/Common/MaterialBalance'
+import { MoveStrip } from 'src/components/Board/MoveStrip'
+import { BarAction } from 'src/components/Play/BarAction'
 import openings from 'src/constants/maia_openings_expanded.json'
 import {
   buildEndgameDataset,
@@ -1322,81 +1324,141 @@ const OpeningsPage: NextPage = () => {
     </div>
   )
 
-  const mobilePlayLayout = () => (
-    <div className="flex h-full flex-1 flex-col justify-center gap-1">
-      <div className="mt-2 flex h-full flex-col items-start justify-start gap-2">
-        <div className="w-full px-2">{renderLiveDrillSummary()}</div>
-        <div
-          id="play-page"
-          className="relative mx-auto flex aspect-square w-full max-w-3xl"
-        >
-          <GameBoard
-            game={analyzedGame || undefined}
-            currentNode={controller.currentNode}
-            orientation={controller.orientation}
-            availableMoves={controller.availableMoves}
-            onPlayerMakeMove={onPlayerMakeMove}
-            onSelectSquare={onSelectSquare}
+  // What the drill is waiting for, in the play screen's words.
+  const drillStatus = controller.currentPerformanceData
+    ? 'Drill complete'
+    : controller.isPlayerTurn
+      ? 'Your move'
+      : // Looking back at a position Maia already answered.
+        controller.currentNode?.mainChild
+        ? 'Looking at an earlier move'
+        : 'Maia is thinking'
+
+  // A phone's drill actions: the buttons of renderDrillActionButtons, as the
+  // play screen's bar of icons over words.
+  const drillBarActions = () =>
+    controller.showPerformanceModal ||
+    controller.continueAnalyzingMode ? null : (
+      <div className="flex border-t border-glass-border">
+        {controller.isAwaitingExtensionDecision ? (
+          <BarAction
+            icon="add"
+            label="Extend"
+            title="Keep playing this drill"
+            onClick={controller.extendCurrentDrill}
           />
-          {promotionFromTo && (
-            <PromotionOverlay
-              player={getCurrentPlayer(controller.currentNode)}
-              file={promotionFromTo[1].slice(0, 1)}
-              onPlayerSelectPromotion={onPlayerSelectPromotion}
-            />
-          )}
-        </div>
-        <div className="flex h-auto w-full flex-col gap-1">
-          <div className="w-full">
-            <div className="flex flex-col overflow-hidden rounded-lg border border-glass-border bg-glass backdrop-blur-md">
-              <div className="border-b border-glass-border">
-                {controller.currentDrillGame && (
-                  <MovesContainer
-                    game={
-                      gameForContainer || {
-                        id: controller.currentDrillGame.id,
-                        tree: controller.gameTree,
-                        moves: [],
-                      }
-                    }
-                    startFromNode={
-                      controller.currentDrillGame?.openingEndNode || undefined
-                    }
-                    restrictNavigationBefore={
-                      controller.currentDrillGame?.openingEndNode || undefined
-                    }
-                    terminationNote={moveListTerminationNote}
-                    showAnnotations={false}
-                    showVariations={false}
-                    embedded
-                    forceMobileLayout={useMobileStyleAnalysisLayout}
-                  />
-                )}
-              </div>
-              <div className="border-b border-glass-border">
-                <BoardController
-                  orientation={controller.orientation}
-                  setOrientation={noOpSetOrientation}
-                  currentNode={controller.currentNode}
-                  plyCount={controller.plyCount}
-                  goToNode={controller.goToNode}
-                  goToNextNode={controller.goToNextNode}
-                  goToPreviousNode={customGoToPreviousNode}
-                  goToRootNode={customGoToRootNode}
-                  gameTree={controller.gameTree}
-                  disableFlip={true}
-                  disablePrevious={controller.isAtOpeningEnd}
-                  embedded
-                />
-              </div>
-              <div className="flex flex-col gap-3 px-4 py-3">
-                {renderDrillProgress()}
-                {renderDrillActionButtons()}
-              </div>
-            </div>
-          </div>
-        </div>
+        ) : null}
+        <BarAction
+          icon="replay"
+          label="Retry"
+          title="Play this drill again from its start"
+          onClick={controller.retryCurrentDrill}
+        />
+        {controller.currentPerformanceData ? (
+          <BarAction
+            icon="analytics"
+            label="Review"
+            title="See how the drill went"
+            onClick={controller.showCurrentPerformance}
+          />
+        ) : (
+          <BarAction
+            icon="flag"
+            label={
+              controller.isAwaitingExtensionDecision ? 'Review' : 'End & review'
+            }
+            title="End the drill and see how it went"
+            onClick={controller.endCurrentDrillWithFeedback}
+          />
+        )}
+        <BarAction
+          icon="format_list_bulleted"
+          label="Change drills"
+          title="Choose other openings to drill"
+          onClick={handleReconfigureDrills}
+        />
       </div>
+    )
+
+  // A phone's drill, top to bottom as the play screen is: what is being
+  // drilled, the board, whose move it is and how far the drill has got, the
+  // moves, then a bar of actions. The rows are edge to edge and slim, so
+  // that all of it is on screen with the board.
+  const mobilePlayLayout = () => (
+    <div className="mx-auto flex w-full max-w-3xl flex-col">
+      {controller.currentDrill ? (
+        <div className="flex h-10 w-full items-center gap-2 px-3">
+          <h2 className="min-w-0 truncate text-[15px] font-semibold text-white">
+            {controller.currentDrill.opening.name}
+            {controller.currentDrill.variation
+              ? `, ${controller.currentDrill.variation.name}`
+              : ''}
+          </h2>
+          <span className="ml-auto shrink-0 text-[13px] tabular-nums text-white/50">
+            vs Maia-3{' '}
+            {controller.currentDrill.maiaVersion.replace('maia_kdd_', '')}
+          </span>
+        </div>
+      ) : null}
+      <div id="play-page" className="relative flex aspect-square w-full">
+        <GameBoard
+          game={analyzedGame || undefined}
+          currentNode={controller.currentNode}
+          orientation={controller.orientation}
+          availableMoves={controller.availableMoves}
+          onPlayerMakeMove={onPlayerMakeMove}
+          onSelectSquare={onSelectSquare}
+        />
+        {promotionFromTo && (
+          <PromotionOverlay
+            player={getCurrentPlayer(controller.currentNode)}
+            file={promotionFromTo[1].slice(0, 1)}
+            onPlayerSelectPromotion={onPlayerSelectPromotion}
+          />
+        )}
+      </div>
+      {controller.currentDrillGame ? (
+        <>
+          <div className="flex h-11 w-full items-center gap-2 px-3">
+            <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-white/85">
+              {controller.isPlayerTurn && !controller.currentPerformanceData ? (
+                <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-human-3" />
+              ) : null}
+              <span className="truncate">{drillStatus}</span>
+            </span>
+            <span className="ml-auto shrink-0 text-[13px] tabular-nums text-white/50">
+              {typeof targetMoves === 'number'
+                ? `${controller.currentDrillGame.playerMoveCount} of ${targetMoves} moves`
+                : `${controller.currentDrillGame.playerMoveCount} moves`}
+            </span>
+          </div>
+          <div className="border-y border-glass-border bg-glass backdrop-blur-md">
+            <div
+              className="h-0.5 w-full bg-white/10"
+              role="progressbar"
+              aria-label="Drill progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(moveProgressPercent)}
+            >
+              <div
+                className="h-full bg-human-3 transition-all duration-300"
+                style={{ width: `${moveProgressPercent}%` }}
+              />
+            </div>
+            <MoveStrip
+              from={controller.currentDrillGame.openingEndNode}
+              placeholder="The opening is on the board."
+            />
+            {controller.drillEndReasonMessage ? (
+              <p className="border-t border-glass-border px-3 py-2 text-xs font-medium text-human-3">
+                {controller.drillEndReasonMessage}
+              </p>
+            ) : null}
+            {drillBarActions()}
+          </div>
+        </>
+      ) : null}
     </div>
   )
 
@@ -1670,12 +1732,12 @@ const OpeningsPage: NextPage = () => {
             <button
               type="button"
               onClick={handleToggleAnalysis}
-              className={`flex items-center gap-1 rounded bg-human-4/30 px-2 py-1 text-xxs text-human-2 duration-200 hover:bg-human-4/50 md:text-sm ${
+              className={`flex h-8 items-center gap-1 rounded bg-human-4/30 px-2 text-xs text-human-2 duration-200 hover:bg-human-4/50 md:text-sm ${
                 analysisEnabled ? 'text-human-2' : 'text-white/80'
               }`}
               aria-pressed={analysisEnabled}
             >
-              <span className="material-symbols-outlined text-xxs md:text-sm">
+              <span className="material-symbols-outlined !text-sm">
                 {analysisEnabled ? 'visibility_off' : 'visibility'}
               </span>
               <span>{analysisEnabled ? 'Hide' : 'Show'}</span>
@@ -1710,10 +1772,10 @@ const OpeningsPage: NextPage = () => {
         </div>
 
         {/* Board Section */}
-        <div className="flex w-full flex-col items-center px-3">
-          <div className="pointer-events-none mb-0.5 grid h-5 w-full max-w-[560px] grid-cols-[30px_minmax(0,1fr)_30px] items-center gap-3">
+        <div className="flex w-full flex-col items-center px-2">
+          <div className="pointer-events-none mb-0.5 grid h-5 w-full max-w-[560px] grid-cols-[26px_minmax(0,1fr)_26px] items-center gap-2">
             <div className="flex justify-center">
-              <span className="translate-y-px whitespace-nowrap text-[8px] font-extrabold leading-none text-human-2">
+              <span className="translate-y-px whitespace-nowrap text-[10px] font-extrabold leading-none text-human-2">
                 Maia %
               </span>
             </div>
@@ -1729,7 +1791,7 @@ const OpeningsPage: NextPage = () => {
               </div>
               <AnalysisArrowLegend
                 labelMode="short"
-                className="translate-y-px justify-center gap-x-3 self-center text-[8px] font-semibold"
+                className="translate-y-px justify-center gap-x-3 self-center text-[10px] font-semibold"
               />
               <div className="absolute right-[10%] top-1/2 -translate-y-1/2">
                 <MaterialBalance
@@ -1742,12 +1804,12 @@ const OpeningsPage: NextPage = () => {
               </div>
             </div>
             <div className="flex justify-center">
-              <span className="translate-y-px whitespace-nowrap text-[8px] font-extrabold leading-none text-engine-2">
+              <span className="translate-y-px whitespace-nowrap text-[10px] font-extrabold leading-none text-engine-2">
                 SF Eval
               </span>
             </div>
           </div>
-          <div className="grid w-full max-w-[560px] grid-cols-[30px_minmax(0,1fr)_30px] items-stretch gap-3">
+          <div className="grid w-full max-w-[560px] grid-cols-[26px_minmax(0,1fr)_26px] items-stretch gap-2">
             <div className="pointer-events-none flex min-h-0 min-w-0 justify-center self-stretch">
               <AnalysisMaiaWinrateBar
                 hasValue={renderedMaiaWhiteWinBar.hasValue}

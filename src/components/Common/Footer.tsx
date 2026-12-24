@@ -158,9 +158,9 @@ export const Footer: React.FC = () => {
             {footerSections.map((section, index) => (
               <div
                 key={index}
-                className="flex flex-col items-start justify-start gap-1.5 md:gap-0.5"
+                className="flex flex-col items-start justify-start md:gap-0.5"
               >
-                <p className="text-base font-medium md:text-sm">
+                <p className="mb-1 text-base font-medium md:mb-0 md:text-sm">
                   {section.title}
                 </p>
                 {section.links.map((link, linkIndex) => (
@@ -175,7 +175,8 @@ export const Footer: React.FC = () => {
                     {...(link.href.startsWith('mailto:')
                       ? {}
                       : { target: '_blank', rel: 'noreferrer' })}
-                    className="mt-0.5 md:mt-0.5"
+                    // A full-height row to tap on a phone.
+                    className="py-1.5 md:mt-0.5 md:py-0"
                   >
                     {link.icon ? (
                       <div className="flex items-center gap-1.5 text-secondary transition duration-200 hover:text-primary/80">

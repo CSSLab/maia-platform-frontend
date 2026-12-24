@@ -150,7 +150,9 @@ export const NotificationBell = ({
         aria-haspopup="dialog"
         aria-expanded={open}
         title="Notifications"
-        className={`relative flex items-center transition-colors duration-200 hover:text-primary ${open ? 'text-primary' : 'text-primary/80'}`}
+        // On a phone it takes taps 6px beyond its 24px icon, as its neighbours
+        // in the header do.
+        className={`relative flex items-center transition-colors duration-200 before:absolute before:-inset-1.5 before:content-[''] hover:text-primary md:before:hidden ${open ? 'text-primary' : 'text-primary/80'}`}
       >
         <span
           className={`material-symbols-outlined text-2xl ${open ? 'material-symbols-filled' : ''}`}

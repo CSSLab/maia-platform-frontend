@@ -103,7 +103,8 @@ export const Header: React.FC = () => {
       // collapses to nothing. It takes the bell's 24px box, drawn a little
       // smaller than the box, because a solid logo looks heavier than the
       // outlined bell and account icons beside it.
-      className="flex h-6 w-6 items-center justify-center text-primary/80 transition-colors duration-200 hover:text-primary [&>svg]:h-[15px] [&>svg]:w-5 [&>svg]:fill-current"
+      // On a phone it takes taps 6px beyond that box, up to its neighbours.
+      className="relative flex h-6 w-6 items-center justify-center text-primary/80 transition-colors duration-200 before:absolute before:-inset-1.5 before:content-[''] hover:text-primary md:before:hidden [&>svg]:h-[15px] [&>svg]:w-5 [&>svg]:fill-current"
     >
       {DiscordIcon}
     </a>

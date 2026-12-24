@@ -172,12 +172,12 @@ export const AnalysisStockfishEvalBar: React.FC<
     ? isExpandedDesktop
       ? 'text-[9px]'
       : 'text-[8px]'
-    : 'text-[7px]'
+    : 'text-[8px] tracking-tighter'
   const bubbleClass = isDesktop
     ? isExpandedDesktop
       ? 'h-6 min-w-[42px] rounded-full px-2 text-[11px]'
       : 'h-5 min-w-[36px] rounded-full px-1.5 text-[10px]'
-    : 'h-[18px] w-[36px] rounded-full px-1 text-[9px]'
+    : 'h-5 w-[36px] rounded-full px-0.5 text-[10px]'
 
   return (
     <div
@@ -268,12 +268,12 @@ export const AnalysisMaiaWinrateBar: React.FC<AnalysisMaiaWinrateBarProps> = ({
     ? isExpandedDesktop
       ? 'text-[8px]'
       : 'text-[7px]'
-    : 'text-[7px]'
+    : 'text-[8px] tracking-tighter'
   const bubbleClass = isDesktop
     ? isExpandedDesktop
       ? 'h-6 min-w-[42px] px-2 text-[11px]'
       : 'h-5 min-w-[36px] px-1.5 text-[10px]'
-    : 'h-[18px] w-[36px] rounded-full px-1 text-[9px]'
+    : 'h-5 w-[36px] rounded-full px-0.5 text-[10px]'
   return (
     <div
       className={[`relative h-full ${widthClass}`, className]
@@ -466,7 +466,7 @@ export const AnalysisCompactBlunderMeter: React.FC<
   const badgeSizeClass = isDesktop
     ? 'h-5 min-w-5 text-[10px]'
     : 'h-3.5 min-w-3.5 text-[8px]'
-  const percentTextClass = isDesktop ? 'text-[11px]' : 'text-[9px]'
+  const percentTextClass = isDesktop ? 'text-[11px]' : 'text-[10px]'
   const metaTextClass = isDesktop ? 'text-xs py-1.5' : 'text-[10px] py-1.5'
   const playedMoveOutlineOuterInsetClass = isDesktop
     ? '-inset-x-[11px] -inset-y-[5px]'
@@ -484,7 +484,8 @@ export const AnalysisCompactBlunderMeter: React.FC<
       <button
         key={`${segmentKey}-${topMove.move}`}
         type="button"
-        className={`max-w-full text-left underline decoration-transparent underline-offset-2 transition-colors hover:decoration-current ${isPlayedMove ? 'decoration-current' : ''}`}
+        // On a phone the words are 13px tall: the target reaches 4px beyond.
+        className={`max-w-full text-left underline decoration-transparent underline-offset-2 transition-colors hover:decoration-current ${isDesktop ? '' : "relative before:absolute before:-inset-y-1 before:inset-x-0 before:content-['']"} ${isPlayedMove ? 'decoration-current' : ''}`}
         onMouseEnter={() => hover(topMove.move)}
         onMouseLeave={() => hover()}
         onClick={() => makeMove(topMove.move)}
@@ -552,7 +553,7 @@ export const AnalysisCompactBlunderMeter: React.FC<
     >
       <div className="flex w-full items-center gap-1">
         <span
-          className={`shrink-0 font-semibold text-primary/90 ${isDesktop ? `translate-y-[2px] whitespace-pre-line text-[9px] leading-[1.02] xl:text-[10px] ${barLabelWidthClass}` : 'text-[8px] leading-none'}`}
+          className={`shrink-0 font-semibold text-primary/90 ${isDesktop ? `translate-y-[2px] whitespace-pre-line text-[9px] leading-[1.02] xl:text-[10px] ${barLabelWidthClass}` : 'text-[10px] leading-none'}`}
         >
           {maiaHeaderLabel}
         </span>
@@ -641,7 +642,7 @@ export const AnalysisCompactBlunderMeter: React.FC<
                   ) : null}
                   {segment.topMoves.length ? (
                     segment.topMoves.length >= 3 ? (
-                      <span className="flex min-w-0 flex-col gap-0.5 leading-tight">
+                      <span className="flex min-w-0 flex-col gap-1.5 leading-tight">
                         <span className="-mx-[6px] inline-flex min-w-0 items-baseline whitespace-nowrap px-[6px]">
                           {renderMobileMoveSequence(
                             segment.key,
