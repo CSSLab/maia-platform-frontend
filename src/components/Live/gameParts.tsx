@@ -62,7 +62,9 @@ export const PlayerRow: React.FC<{
   /** How long the side to move has been thinking (s). */
   thinking: number
   points: string
-}> = ({ player, side, clock, active, thinking, points }) => (
+  /** The player's place and points in the tournament ("#3 · 8½ pts"). */
+  standing?: string
+}> = ({ player, side, clock, active, thinking, points, standing }) => (
   <div className="px-3 py-2.5">
     <p className="flex items-center gap-2 text-[15px] font-semibold leading-5 text-white">
       <SideMark side={side} />
@@ -74,6 +76,14 @@ export const PlayerRow: React.FC<{
         {player?.title ? <span>{player.title}</span> : null}
         {player?.rating ? (
           <span className="tabular-nums">{player.rating}</span>
+        ) : null}
+        {standing ? (
+          <span
+            title="Place and points in the tournament"
+            className="rounded bg-white/[0.08] px-1.5 tabular-nums text-white/75"
+          >
+            {standing}
+          </span>
         ) : null}
       </p>
       <span
@@ -101,8 +111,9 @@ export const PlayerHalf: React.FC<{
   clock: number | null
   active: boolean
   points: string
+  standing?: string
   alignRight?: boolean
-}> = ({ player, side, clock, active, points, alignRight }) => (
+}> = ({ player, side, clock, active, points, standing, alignRight }) => (
   <div
     className={`flex min-w-0 flex-1 items-center gap-2 ${alignRight ? 'flex-row-reverse text-right' : ''}`}
   >
@@ -113,7 +124,9 @@ export const PlayerHalf: React.FC<{
         {points ? <span className="ml-1.5 tabular-nums">{points}</span> : null}
       </p>
       <p className="text-[10px] leading-3 text-white/50">
-        {[player?.title, player?.rating].filter(Boolean).join(' ')}
+        {[player?.title, player?.rating, standing?.replace(' pts', '')]
+          .filter(Boolean)
+          .join(' ')}
       </p>
     </div>
     <span

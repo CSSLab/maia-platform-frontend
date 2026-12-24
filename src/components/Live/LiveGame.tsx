@@ -9,6 +9,7 @@ import { WchBoard } from 'src/components/WCh/ui'
 
 import {
   LiveManifest,
+  LivePlayer,
   feedElapsed,
   fullName,
   resultText,
@@ -29,13 +30,22 @@ import {
   PlayerRow,
   pointsOf,
 } from './gameParts'
-import { useLiveEvent, useLiveGame, useNow } from './useLiveFeed'
+import { GameNav } from './GameNav'
+import { formatPoints, playerKey, standingsByPlayer } from './table'
+import {
+  useLiveEvent,
+  useLiveGame,
+  useLiveStandings,
+  useNow,
+} from './useLiveFeed'
 import { WinChances } from './WinChances'
 
 /** The chart under the board. */
 const PANE_H = 180
 /** Three columns from here up; one centred column below. */
 const WIDE_FROM = 1280
+/** The row that leads to the round's other games (the narrow layout's). */
+const NAV_H = 28 + 6
 
 // --board: what the window leaves under the site's header. Wide: below the
 // board go the labels row, the chart and a margin; across, the two side
@@ -43,7 +53,7 @@ const WIDE_FROM = 1280
 // enough to leave the players and Maia's moves in sight.
 const SIZE_CSS = `
 .live-root {
-  --avail-h: calc(100vh - 70px);
+  --avail-h: calc(100vh - ${70 + NAV_H}px);
   --avail-w: calc(100vw - 20px);
   --board: min(
     calc(min(var(--avail-w), 640px) - 78px),
@@ -52,6 +62,7 @@ const SIZE_CSS = `
 }
 @media (min-width: ${WIDE_FROM}px) {
   .live-root {
+    --avail-h: calc(100vh - 70px);
     --board: min(680px, calc(var(--avail-h) - ${PANE_H + 76}px), calc(var(--avail-w) - 880px));
   }
 }`
@@ -105,6 +116,17 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
     eventId,
     gameId,
   )
+  // The players' places in the table.
+  const standings = useLiveStandings(
+    eventId,
+    manifest?.section ?? null,
+    event?.sections.find((s) => s.id === manifest?.section)?.standings_utc,
+  )
+  const table = useMemo(() => standingsByPlayer(standings), [standings])
+  const standing = (player: LivePlayer | undefined) => {
+    const row = player ? table.get(playerKey(player)) : undefined
+    return row ? `#${row.rank} · ${formatPoints(row.points)} pts` : undefined
+  }
   const now = useNow(1000)
   const wide = useWide()
   /** The position looked at; null follows the game. */
@@ -134,6 +156,8 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
       if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return
+      // With Shift the arrows go from board to board.
+      if (e.shiftKey) return
       if (e.key === 'ArrowLeft') go(at - 1)
       else if (e.key === 'ArrowRight') go(at + 1)
       else if (e.key === 'Home') go(0)
@@ -226,6 +250,13 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
       <span className="truncate">{event?.name ?? 'All boards'}</span>
     </Link>
   )
+  const nav = (
+    <GameNav
+      eventId={eventId}
+      roundId={manifest?.round ?? null}
+      gameId={gameId}
+    />
+  )
   const board = (coordinates: boolean) => (
     <WchBoard
       fen={pos.fen}
@@ -289,6 +320,7 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
             </div>
             <StatusChip over={over} result={manifest?.result} />
           </div>
+          {nav}
           <div className="flex h-11 items-center gap-3">
             <PlayerHalf
               player={manifest?.white}
@@ -296,6 +328,7 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
               clock={clocks.white}
               active={onMove === 'white'}
               points={pointsOf(manifest?.result, 'white')}
+              standing={standing(manifest?.white)}
             />
             <PlayerHalf
               player={manifest?.black}
@@ -303,6 +336,7 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
               clock={clocks.black}
               active={onMove === 'black'}
               points={pointsOf(manifest?.result, 'black')}
+              standing={standing(manifest?.black)}
               alignRight
             />
           </div>
@@ -356,6 +390,9 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
                   <StatusChip over={over} result={manifest?.result} />
                 </div>
               </div>
+              <div className="border-b border-glass-border px-1.5 py-1 empty:hidden">
+                {nav}
+              </div>
               <PlayerRow
                 player={manifest?.black}
                 side="black"
@@ -363,6 +400,7 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
                 active={onMove === 'black'}
                 thinking={elapsed}
                 points={pointsOf(manifest?.result, 'black')}
+                standing={standing(manifest?.black)}
               />
               <div className="mx-3 h-px bg-glass-border" />
               <PlayerRow
@@ -372,6 +410,7 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
                 active={onMove === 'white'}
                 thinking={elapsed}
                 points={pointsOf(manifest?.result, 'white')}
+                standing={standing(manifest?.white)}
               />
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md">

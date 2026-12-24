@@ -36,6 +36,8 @@ export interface LiveSection {
   name: string
   time_control: { base: number; increment: number }
   rounds: LiveRoundRef[]
+  /** When the section's standings were last written (absent: it has none). */
+  standings_utc?: string
 }
 
 export interface LiveEvent {
@@ -101,6 +103,41 @@ export interface LiveRound {
   starts_utc?: string | null
   updated_utc?: string
   boards: LiveBoard[]
+}
+
+/**
+ * One game of a player's, in the standings: the round's number, their
+ * colour, the opponent's place in the players' list (from 0), their points
+ * (null while it is played), and the game's id where the feed has the game.
+ */
+export type StandingsGame = [
+  round: number,
+  colour: 'w' | 'b',
+  opponent: number,
+  points: number | null,
+  gameId: string | null,
+]
+
+export interface StandingsPlayer extends LivePlayer {
+  rank: number
+  points: number
+  played: number
+  w: number
+  d: number
+  l: number
+  /** The tie-break: the opponents' points less the lowest. */
+  tb: number
+  games: StandingsGame[]
+}
+
+/** A section's table, the leader first. */
+export interface LiveStandings {
+  event: string
+  section: string
+  updated_utc?: string
+  /** The numbers of the rounds counted. */
+  rounds: number[]
+  players: StandingsPlayer[]
 }
 
 export interface LiveManifest {
@@ -203,6 +240,16 @@ export const fetchLiveRound = (
   signal?: AbortSignal,
 ) => getJson<LiveRound>(`/v1/events/${enc(event)}/rounds/${enc(round)}`, signal)
 
+export const fetchLiveStandings = (
+  event: string,
+  section: string,
+  signal?: AbortSignal,
+) =>
+  getJson<LiveStandings>(
+    `/v1/events/${enc(event)}/standings/${enc(section)}`,
+    signal,
+  )
+
 export const fetchLiveGame = (
   event: string,
   gameId: string,
@@ -256,18 +303,45 @@ export interface StreamGameMessage {
   game: LiveGameAnswer
 }
 
+/**
+ * A board as it is now, over what the page had. A move arrives a moment
+ * before its numbers (Maia's chances, the eval, the risk): until they do, the
+ * board keeps the ones it had, so its bars move from one reading to the next
+ * and never go blank in between.
+ */
+export const carryBoard = (had: LiveBoard | undefined, now: LiveBoard) => {
+  if (!had || now.status !== 'live') return now
+  const noEval = now.sf_cp == null && now.sf_mate == null
+  if (now.bar && !noEval && now.risk != null) return now
+  return {
+    ...now,
+    bar: now.bar ?? had.bar,
+    sf_cp: noEval ? had.sf_cp : now.sf_cp,
+    sf_mate: noEval ? had.sf_mate : now.sf_mate,
+    risk: now.risk ?? had.risk,
+  }
+}
+
 /** The round after a stream's message: whole, or the changed boards put in. */
 export const mergeRound = (
   had: LiveRound | null,
   message: Pick<StreamRoundMessage, 'full' | 'round'>,
 ): LiveRound => {
-  if (message.full || !had || had.round !== message.round.round)
-    return message.round
+  if (!had || had.round !== message.round.round) return message.round
+  if (message.full) {
+    const before = new Map(had.boards.map((b) => [b.game_id, b]))
+    return {
+      ...message.round,
+      boards: message.round.boards.map((b) =>
+        carryBoard(before.get(b.game_id), b),
+      ),
+    }
+  }
   const changed = new Map(message.round.boards.map((b) => [b.game_id, b]))
   const boards = had.boards.map((b) => {
     const next = changed.get(b.game_id)
     if (next) changed.delete(b.game_id)
-    return next ?? b
+    return next ? carryBoard(b, next) : b
   })
   // A board the page hasn't seen (the API sends the whole round then; still).
   changed.forEach((b) => boards.push(b))

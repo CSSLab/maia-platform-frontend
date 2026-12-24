@@ -498,9 +498,39 @@ describe('mergeRound', () => {
     expect(next.boards[0]).toBe(had.boards[0])
     // The whole round replaces what there was; so does a part with nothing to go into.
     const whole = round([board('z')])
-    expect(mergeRound(had, { full: true, round: whole })).toBe(whole)
+    expect(mergeRound(had, { full: true, round: whole })).toEqual(whole)
     expect(mergeRound(null, { full: false, round: whole })).toBe(whole)
     const other = round([board('q')], { round: 'another' })
     expect(mergeRound(had, { full: false, round: other })).toBe(other)
+  })
+
+  it('keeps a board’s numbers until the new position’s arrive', () => {
+    const live = (ply: number, more: object = {}) => ({
+      ...board('a', ply),
+      status: 'live' as const,
+      ...more,
+    })
+    const had = round([
+      live(10, { bar: [0.5, 0.3, 0.2], sf_cp: 40, risk: 0.1 }),
+    ])
+    // The move comes first, without its numbers: the bar and the eval stay as they were.
+    const moved = mergeRound(had, { full: false, round: round([live(11)]) })
+    expect(moved.boards[0].ply).toBe(11)
+    expect(moved.boards[0].bar).toEqual([0.5, 0.3, 0.2])
+    expect(moved.boards[0].sf_cp).toBe(40)
+    expect(moved.boards[0].risk).toBe(0.1)
+    // Then they arrive and take their place; a mate takes the eval's.
+    const read = mergeRound(moved, {
+      full: true,
+      round: round([live(11, { bar: [0.6, 0.3, 0.1], sf_mate: 3 })]),
+    })
+    expect(read.boards[0].bar).toEqual([0.6, 0.3, 0.1])
+    expect(read.boards[0].sf_mate).toBe(3)
+    expect(read.boards[0].sf_cp).toBeUndefined()
+    // A finished game is as the feed has it.
+    const over = { ...board('a', 12), status: 'done' as const, result: '1-0' }
+    expect(
+      mergeRound(read, { full: false, round: round([over]) }).boards[0].bar,
+    ).toBeUndefined()
   })
 })

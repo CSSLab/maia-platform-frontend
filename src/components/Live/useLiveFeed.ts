@@ -1,10 +1,14 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import {
+  LiveBoard,
+  LiveStandings,
   fetchLiveEvent,
   fetchLiveGame,
   fetchLiveRound,
+  fetchLiveStandings,
   liveStreamUrl,
+  sortBoards,
 } from './feed'
 import {
   EventState,
@@ -142,6 +146,78 @@ export const useLiveGame = (
     return () => session?.setGame(null)
   }, [session, gameId])
   return useSlice(session, (s) => s.gameState, NO_GAME)
+}
+
+const NO_BOARDS: LiveBoard[] = []
+
+/**
+ * A round's boards in their order, read once: who plays on which, which does
+ * not change while a round is played. For a page that only needs the way to
+ * the other boards, without the round's every move coming down its stream.
+ */
+export const useRoundOnce = (
+  event: string | null,
+  round: string | null,
+): LiveBoard[] => {
+  const [held, setHeld] = useState<{ key: string; boards: LiveBoard[] }>()
+  const key = event && round ? `${event}/${round}` : ''
+  useEffect(() => {
+    if (!event || !round) return
+    const abort = new AbortController()
+    fetchLiveRound(event, round, abort.signal)
+      .then(({ data }) => {
+        if (!abort.signal.aborted)
+          setHeld({ key, boards: sortBoards(data.boards, 'board') })
+      })
+      // Without it the page has no way to the other boards, and is otherwise whole.
+      .catch(() => undefined)
+    return () => abort.abort()
+  }, [event, round, key])
+  return held && held.key === key ? held.boards : NO_BOARDS
+}
+
+/** Standings are asked for again at most this often, however fast the results come in. */
+export const STANDINGS_EVERY_MS = 10000
+
+/**
+ * A section's standings. They change with a result, not a move, so they are
+ * not on the stream: the event (which is) says when they were last written
+ * (`stamp`, the section's standings_utc), and they are read again when that
+ * moves on, at most every STANDINGS_EVERY_MS. Null while there are none.
+ */
+export const useLiveStandings = (
+  event: string | null,
+  section: string | null,
+  stamp: string | null | undefined,
+): LiveStandings | null => {
+  const [held, setHeld] = useState<{
+    key: string
+    standings: LiveStandings
+  } | null>(null)
+  const last = useRef({ key: '', at: 0 })
+  const key = event && section ? `${event}/${section}` : ''
+  useEffect(() => {
+    if (!event || !section || !stamp) return
+    const abort = new AbortController()
+    const since = last.current.key === key ? Date.now() - last.current.at : 1e12
+    const timer = setTimeout(
+      () => {
+        last.current = { key, at: Date.now() }
+        fetchLiveStandings(event, section, abort.signal)
+          .then(({ data }) => {
+            if (!abort.signal.aborted) setHeld({ key, standings: data })
+          })
+          // Not there yet, or the API can't be reached: the next result asks again.
+          .catch(() => undefined)
+      },
+      Math.max(0, STANDINGS_EVERY_MS - since),
+    )
+    return () => {
+      clearTimeout(timer)
+      abort.abort()
+    }
+  }, [event, section, stamp, key])
+  return held && held.key === key && stamp ? held.standings : null
 }
 
 /** The time now, refreshed every `ms` (for the clocks, which run between moves). */
