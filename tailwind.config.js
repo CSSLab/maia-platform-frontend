@@ -1,3 +1,6 @@
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const plugin = require('tailwindcss/plugin')
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: ['./src/**/*.{js,jsx,ts,tsx}'],
@@ -39,5 +42,16 @@ module.exports = {
       },
     },
   },
-  plugins: [require('@tailwindcss/typography')],
+  plugins: [
+    require('@tailwindcss/typography'),
+    // `phone-short:` for a phone too short for a dialog at its usual size
+    // (a small phone, or any phone showing its browser's bars). A variant,
+    // not a screen: a screen that isn't a plain width turns off `max-md:`.
+    plugin(({ addVariant }) =>
+      addVariant(
+        'phone-short',
+        '@media (max-width: 639px) and (max-height: 699px)',
+      ),
+    ),
+  ],
 }

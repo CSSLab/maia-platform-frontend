@@ -10,24 +10,19 @@ interface Props {
   reversed: boolean
 }
 
-export const GameClock: React.FC<Props> = (
-  props: React.PropsWithChildren<Props>,
-) => {
-  const { user } = useContext(AuthContext)
-  const {
-    player,
-    toPlay,
-    whiteClock,
-    blackClock,
-    lastMoveTime,
-    maiaVersion,
-    currentNode,
-  } = useContext(PlayControllerContext)
+/**
+ * One side's clock as it stands now (it ticks while that side is to move),
+ * and its text: tenths of a second show in the last twenty seconds.
+ */
+export const useGameClock = (color: Color) => {
+  const { toPlay, whiteClock, blackClock, lastMoveTime } = useContext(
+    PlayControllerContext,
+  )
 
   const [referenceTime, setReferenceTime] = useState<number>(Date.now())
 
-  const playerClock = props.player === 'white' ? whiteClock : blackClock
-  const active = toPlay === props.player
+  const playerClock = color === 'white' ? whiteClock : blackClock
+  const active = toPlay === color
 
   const clock = Math.max(
     active && lastMoveTime > 0
@@ -35,11 +30,6 @@ export const GameClock: React.FC<Props> = (
       : playerClock,
     0,
   )
-
-  // Convert maiaVersion (e.g., "maia_kdd_1100") to display name (e.g., "Maia-3 1100")
-  const getMaiaDisplayName = (version: string): string => {
-    return version.replace('maia_kdd_', 'Maia-3 ')
-  }
 
   useEffect(() => {
     setReferenceTime(Date.now())
@@ -57,6 +47,25 @@ export const GameClock: React.FC<Props> = (
   const tenths = Math.floor(clock / 100) - seconds * 10 - minutes * 600
 
   const showTenths = minutes < 1 && seconds <= 20
+
+  return {
+    active,
+    clock,
+    text: `${minutes}:${('00' + seconds).slice(-2)}${showTenths ? '.' + tenths : ''}`,
+  }
+}
+
+export const GameClock: React.FC<Props> = (
+  props: React.PropsWithChildren<Props>,
+) => {
+  const { user } = useContext(AuthContext)
+  const { player, maiaVersion, currentNode } = useContext(PlayControllerContext)
+  const { active, text } = useGameClock(props.player)
+
+  // Convert maiaVersion (e.g., "maia_kdd_1100") to display name (e.g., "Maia-3 1100")
+  const getMaiaDisplayName = (version: string): string => {
+    return version.replace('maia_kdd_', 'Maia-3 ')
+  }
 
   return (
     <div className="flex flex-row items-center justify-between bg-glass-strong md:flex-col md:items-start md:justify-start">
@@ -97,8 +106,7 @@ export const GameClock: React.FC<Props> = (
           active ? 'font-semibold text-primary' : 'text-white/55'
         }`}
       >
-        {minutes}:{('00' + seconds).slice(-2)}
-        {showTenths ? '.' + tenths : null}
+        {text}
       </div>
     </div>
   )

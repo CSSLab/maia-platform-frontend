@@ -4,6 +4,7 @@ import {
   TIME_MINUTES_STEPS,
   normalizeTimeControl,
 } from 'src/lib/timeControl'
+import { setPositionFen } from 'src/lib/startPosition'
 
 export const MAIA_VERSIONS = [
   'maia_kdd_600',
@@ -163,6 +164,6 @@ export const playSetupInitialState = (
     isBrain: props.isBrain ?? saved.isBrain ?? false,
     simulateMaiaTime: props.simulateMaiaTime ?? saved.simulateMaiaTime ?? true,
     practice: props.practice ?? saved.practice ?? false,
-    fen: props.startFen || undefined,
+    fen: setPositionFen(props.startFen) || undefined,
   }
 }

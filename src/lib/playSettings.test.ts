@@ -187,6 +187,18 @@ describe('playSetupInitialState', () => {
     ).toBe(fen)
   })
 
+  it('treats the usual start as no starting position', () => {
+    expect(
+      playSetupInitialState(
+        {
+          playType: 'againstMaia',
+          startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+        },
+        {},
+      ).fen,
+    ).toBeUndefined()
+  })
+
   it('treats an empty starting position from the URL as none', () => {
     expect(
       playSetupInitialState({ playType: 'againstMaia', startFen: '' }, {}).fen,

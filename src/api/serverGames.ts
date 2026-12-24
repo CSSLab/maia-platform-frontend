@@ -1,6 +1,7 @@
 import { backOff } from 'exponential-backoff'
 import { Color } from 'src/types'
 import { ServerGame } from 'src/lib/serverGames'
+import { setPositionFen } from 'src/lib/startPosition'
 import { buildUrl } from './utils'
 import { fetchAsGuest } from './guest'
 import { MoveRequestError, retryUnlessRejected } from './play'
@@ -91,7 +92,8 @@ export const createServerGame = (settings: NewServerGame) =>
         : { maia_friendly_name: settings.maiaPartnerVersion }),
       time_control: settings.timeControl,
       sample_moves: settings.sampleMoves,
-      fen: settings.startFen || null,
+      // The usual start is no position: sent as one, the game isn't rated.
+      fen: setPositionFen(settings.startFen) || null,
       instant: settings.instant,
       ...(settings.challenge ? { challenge: settings.challenge } : {}),
     })

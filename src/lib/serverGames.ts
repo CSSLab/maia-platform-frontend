@@ -1,6 +1,7 @@
 import { Color, PlayGameConfig, Termination, TimeControl } from 'src/types'
 import { UnfinishedGame } from 'src/lib/unfinishedGame'
 import { resignTermination } from 'src/lib/resignation'
+import { setPositionFen } from 'src/lib/startPosition'
 
 /**
  * Games against Maia are held by the server (the backend's /play/games): the
@@ -106,7 +107,11 @@ export const serverClocks = (game: ServerGame) => {
   }
 }
 
-/** The settings of a game the server holds, as /play/maia's address has them. */
+/**
+ * The settings of a game the server holds, as /play/maia's address has them.
+ * A practice game with no position of its own is stored with the usual
+ * start's FEN: that isn't a position to start the next game from.
+ */
 export const serverGameConfig = (
   game: ServerGame,
   base: PlayGameConfig,
@@ -119,7 +124,7 @@ export const serverGameConfig = (
   maiaVersion: game.maia_name,
   timeControl: game.time_control as TimeControl,
   sampleMoves: game.sample_moves,
-  startFen: game.fen || undefined,
+  startFen: setPositionFen(game.fen) || undefined,
   practice: game.practice,
 })
 
@@ -144,10 +149,8 @@ export const serverGameStart = (
   }
 }
 
-// A practice game with no position of its own is stored with the usual one.
-const STARTING_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
-const startOf = (fen: string | null | undefined) =>
-  fen && fen !== STARTING_FEN ? fen : ''
+/** Whether a game began from a set position, not the usual start (such a game isn't rated). */
+export const isSetPosition = (fen?: string | null) => setPositionFen(fen) !== ''
 
 /**
  * Whether the player's game in progress is the game a play page's address
@@ -162,7 +165,7 @@ export const isAskedForGame = (game: ServerGame, asked: PlayGameConfig) => {
     game.player_color === asked.player &&
     game.maia_name === asked.maiaVersion &&
     game.time_control === asked.timeControl &&
-    startOf(game.fen) === startOf(asked.startFen) &&
+    setPositionFen(game.fen) === setPositionFen(asked.startFen) &&
     (askedType === 'play'
       ? game.practice === !!asked.practice
       : (game.maia_partner_name || '') === (asked.maiaPartnerVersion || ''))
@@ -194,7 +197,7 @@ export const serverGamePage = (game: ServerGame) =>
           timeControl: game.time_control,
           sampleMoves: game.sample_moves,
           simulateMaiaTime: true,
-          startFen: game.fen || undefined,
+          startFen: setPositionFen(game.fen) || undefined,
           practice: game.practice,
         },
       }
@@ -208,6 +211,6 @@ export const serverGamePage = (game: ServerGame) =>
           isBrain: game.game_type === 'brain',
           sampleMoves: game.sample_moves,
           simulateMaiaTime: true,
-          startFen: game.fen || undefined,
+          startFen: setPositionFen(game.fen) || undefined,
         },
       }

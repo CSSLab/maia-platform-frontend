@@ -1,4 +1,4 @@
-import { checkStartPosition } from './startPosition'
+import { checkStartPosition, setPositionFen } from './startPosition'
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 
@@ -71,5 +71,19 @@ describe('checkStartPosition', () => {
     )
     expect(error('4k3/8/8/8/8/8/8/4K3 w - - 0 1')).toMatch(/enough material/)
     expect(error('4k3/8/8/8/8/8/8/4K3 w - - 0 1', true)).toBeUndefined()
+  })
+})
+
+describe('a position of its own', () => {
+  const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+
+  it('is any position but the usual start', () => {
+    const endgame = '8/8/8/4k3/8/8/8/4K2R w K - 0 1'
+    expect(setPositionFen(endgame)).toBe(endgame)
+    expect(setPositionFen(start)).toBe('')
+    expect(setPositionFen(`  ${start.replace(/ /g, '  ')} `)).toBe('')
+    expect(setPositionFen('')).toBe('')
+    expect(setPositionFen(null)).toBe('')
+    expect(setPositionFen(undefined)).toBe('')
   })
 })
