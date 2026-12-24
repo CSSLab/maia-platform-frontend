@@ -49,22 +49,19 @@ const DesktopLayout = () => (
   </div>
 )
 
+// The phone page's rows and board, empty: its title row, the board, the
+// moves row, then the band and the button under it.
 const MobileLayout = () => (
-  <div className="flex h-full flex-1 flex-col justify-center gap-1">
-    <div className="mt-2 flex h-full flex-col items-start justify-start gap-1">
-      <div className="flex h-auto w-full flex-col">
-        <GameInfo title="Puzzles" icon="target" type="train">
-          <div className="flex w-full items-center justify-between text-secondary">
-            <span>Puzzle</span>
-            <span>
-              Rating: <span className="text-secondary/60">hidden</span>
-            </span>
-          </div>
-        </GameInfo>
-      </div>
-      <div className="relative flex aspect-square h-[100vw] w-screen">
-        <EmptyBoard />
-      </div>
+  <div className="mx-auto flex w-full max-w-3xl flex-col">
+    <div className="flex h-10 w-full items-center pl-3">
+      <h2 className="text-[15px] font-semibold text-white">Puzzles</h2>
+    </div>
+    <div className="relative flex aspect-square w-full">
+      <EmptyBoard />
+    </div>
+    <div className="border-y border-glass-border bg-glass backdrop-blur-md">
+      <div className="h-10" />
+      <div className="h-[126px] border-t border-glass-border" />
     </div>
   </div>
 )

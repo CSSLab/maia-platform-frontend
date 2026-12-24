@@ -56,6 +56,10 @@ import { PuzzleGame, Status } from 'src/types/puzzle'
 import { AnalyzedGame, MaiaEvaluation, StockfishEvaluation } from 'src/types'
 import { TABLET_BREAKPOINT_PX, WindowSizeContext, useTour } from 'src/contexts'
 import { TrainingControllerContext } from 'src/contexts/TrainingControllerContext'
+import { TreeControllerContext } from 'src/contexts/TreeControllerContext'
+import { MoveStrip } from 'src/components/Board/MoveStrip'
+import { PhoneTitleRow } from 'src/components/Common/PhoneTitleRow'
+import { PuzzleBar } from 'src/components/Puzzles/PuzzleBar'
 import {
   getCurrentPlayer,
   getAvailableMovesArray,
@@ -427,6 +431,7 @@ const TrainPage: React.FC<TrainPageProps> = ({ onPuzzleShown }) => {
         lastAttemptedMove={lastAttemptedMove}
         setLastAttemptedMove={setLastAttemptedMove}
         solutionMoveSan={solutionMoveSan}
+        ratingChange={previousGameResults[currentIndex]?.ratingDiff}
         gamesController={
           <div className="relative bottom-0 flex h-full min-h-[38px] flex-1 flex-col justify-start overflow-auto">
             <div className="hidden md:block">
@@ -467,6 +472,8 @@ interface Props {
   lastAttemptedMove: string | null
   setLastAttemptedMove: Dispatch<SetStateAction<string | null>>
   solutionMoveSan: string | null
+  /** What this puzzle did to the player's rating, once it has. */
+  ratingChange?: number
 }
 
 const Train: React.FC<Props> = ({
@@ -480,8 +487,15 @@ const Train: React.FC<Props> = ({
   lastAttemptedMove,
   setLastAttemptedMove,
   solutionMoveSan,
+  viewing,
+  ratingChange,
 }: Props) => {
   const controller = useTrainingController(trainingGame)
+  // The side whose best move is asked for.
+  const puzzleTurn =
+    new Chess(controller.gameTree.getLastMainlineNode().fen).turn() === 'w'
+      ? 'white'
+      : 'black'
 
   const analyzedGame = useMemo(() => {
     return { ...trainingGame, type: 'play', availableMoves: [] } as AnalyzedGame
@@ -1478,418 +1492,221 @@ const Train: React.FC<Props> = ({
     </motion.div>
   )
 
+  // A phone's page, top to bottom: what the page is, the board, the moves,
+  // then what is asked (or how it went) over what to do next. The analysis
+  // opens under that once the puzzle is solved, and the history follows.
+  const phoneTree = analysisEnabled ? analysisController : controller
+  const sessionLine =
+    stats.session.gamesPlayed > 0
+      ? `This session: ${stats.session.gamesWon} of ${stats.session.gamesPlayed} solved`
+      : undefined
+  const lifetimeLine =
+    stats.lifetime && stats.lifetime.gamesPlayed > 0
+      ? `All time: ${stats.lifetime.gamesWon} of ${stats.lifetime.gamesPlayed}`
+      : undefined
   const mobileLayout = (
-    <motion.div
-      variants={containerVariants}
-      initial="hidden"
-      animate="visible"
-      exit="exit"
-      style={{ willChange: 'transform, opacity' }}
+    <TreeControllerContext.Provider
+      value={{
+        gameTree: phoneTree.gameTree,
+        currentNode: phoneTree.currentNode,
+        setCurrentNode: phoneTree.setCurrentNode,
+        goToNode: phoneTree.goToNode,
+        goToNextNode: phoneTree.goToNextNode,
+        goToPreviousNode: phoneTree.goToPreviousNode,
+        goToRootNode: phoneTree.goToRootNode,
+        plyCount: phoneTree.plyCount,
+        orientation: phoneTree.orientation,
+        setOrientation: phoneTree.setOrientation,
+      }}
     >
-      <div className="flex h-full flex-1 flex-col justify-center gap-1">
-        <div className="mt-2 flex h-full flex-col items-start justify-start gap-1">
-          <motion.div
-            className="flex h-auto w-full flex-col"
-            variants={itemVariants}
-            style={{ willChange: 'transform, opacity' }}
-          >
-            <GameInfo title="Puzzles" icon="target" type="train">
-              <div className="flex w-full items-center justify-between text-secondary">
-                <span>
-                  Puzzle{' '}
-                  <span className="text-secondary/60">#{trainingGame.id}</span>
-                </span>
-                <span>
-                  Rating:{' '}
-                  {status !== 'correct' && status !== 'forfeit' ? (
-                    <span className="text-secondary/60">hidden</span>
-                  ) : (
-                    <span className="text-human-2">
-                      {trainingGame.puzzle_elo}
-                    </span>
-                  )}
+      <div className="mx-auto flex w-full max-w-3xl flex-col">
+        <PhoneTitleRow
+          title="Puzzles"
+          tour="train"
+          rating={stats.rating}
+          provisional={stats.provisional}
+          unit="puzzles"
+        />
+        {analysisEnabled ? (
+          // The analysed board is smaller, between its two bars; it sits in
+          // the square the puzzle's board filled, so nothing under it moves.
+          <div className="flex aspect-square w-full flex-col items-center justify-center px-3">
+            <div className="pointer-events-none mb-0.5 grid w-full max-w-[560px] grid-cols-[30px_minmax(0,1fr)_30px] items-center gap-3">
+              <div className="flex justify-center">
+                <span className="translate-y-px whitespace-nowrap text-[8px] font-extrabold leading-none text-human-2">
+                  Maia %
                 </span>
               </div>
-            </GameInfo>
-          </motion.div>
-          {showAnalysis ? (
-            <div className="flex w-full flex-col items-center px-3">
-              <div className="pointer-events-none mb-0.5 grid w-full max-w-[560px] grid-cols-[30px_minmax(0,1fr)_30px] items-center gap-3">
-                <div className="flex justify-center">
-                  <span className="translate-y-px whitespace-nowrap text-[8px] font-extrabold leading-none text-human-2">
-                    Maia %
-                  </span>
-                </div>
-                <div className="flex min-w-0 items-center justify-center">
-                  <AnalysisArrowLegend
-                    labelMode="short"
-                    className="translate-y-px justify-center gap-x-3 self-center text-[8px] font-semibold"
-                  />
-                </div>
-                <div className="flex justify-center">
-                  <span className="translate-y-px whitespace-nowrap text-[8px] font-extrabold leading-none text-engine-2">
-                    SF Eval
-                  </span>
-                </div>
-              </div>
-              <div className="grid w-full max-w-[560px] grid-cols-[30px_minmax(0,1fr)_30px] items-stretch gap-3">
-                <div className="pointer-events-none flex min-h-0 min-w-0 justify-center self-stretch">
-                  <AnalysisMaiaWinrateBar
-                    hasValue={renderedMaiaWhiteWinBar.hasValue}
-                    displayText={
-                      renderedMaiaWhiteWinBar.hasValue
-                        ? `${Math.round(renderedMaiaWhiteWinBar.percent)}%`
-                        : '--'
-                    }
-                    labelPositionTop={smoothedMaiaWhiteWinVerticalPositionLabel}
-                    disabled={!analysisEnabled}
-                    variant="mobile"
-                  />
-                </div>
-                <div
-                  id="train-page"
-                  className="relative flex aspect-square w-full"
-                >
-                  <GameBoard
-                    game={trainingGame}
-                    currentNode={
-                      analysisEnabled && showAnalysis
-                        ? analysisController.currentNode
-                        : controller.currentNode
-                    }
-                    orientation={
-                      analysisEnabled && showAnalysis
-                        ? analysisController.orientation
-                        : controller.orientation
-                    }
-                    availableMoves={
-                      analysisEnabled && showAnalysis
-                        ? analysisController.availableMoves
-                        : controller.availableMovesMapped
-                    }
-                    onPlayerMakeMove={onPlayerMakeMove}
-                    shapes={
-                      analysisEnabled && showAnalysis
-                        ? hoverArrow
-                          ? [...analysisController.arrows, hoverArrow]
-                          : [...analysisController.arrows]
-                        : hoverArrow
-                          ? [hoverArrow]
-                          : []
-                    }
-                    onSelectSquare={onSelectSquare}
-                    goToNode={
-                      analysisEnabled && showAnalysis
-                        ? analysisController.goToNode
-                        : undefined
-                    }
-                    gameTree={
-                      analysisEnabled && showAnalysis
-                        ? analyzedGame.tree
-                        : undefined
-                    }
-                  />
-                  {promotionFromTo ? (
-                    <PromotionOverlay
-                      player={currentPlayer}
-                      file={promotionFromTo[1].slice(0, 1)}
-                      onPlayerSelectPromotion={onPlayerSelectPromotion}
-                    />
-                  ) : null}
-                </div>
-                <div className="pointer-events-none flex min-h-0 min-w-0 justify-center self-stretch">
-                  <AnalysisStockfishEvalBar
-                    hasEval={analysisEnabled && showAnalysis}
-                    displayText={displayedStockfishEvalText}
-                    labelPositionTop={smoothedEvalVerticalPositionLabel}
-                    disabled={!analysisEnabled}
-                    variant="mobile"
-                  />
-                </div>
-              </div>
-              <AnalysisCompactBlunderMeter
-                className="mb-1.5 mt-3 w-full max-w-[560px]"
-                data={compactBlunderMeterData}
-                colorSanMapping={
-                  analysisEnabled && showAnalysis
-                    ? analysisController.colorSanMapping
-                    : {}
-                }
-                playedMove={
-                  analysisEnabled && showAnalysis
-                    ? (analysisController.currentNode?.mainChild?.move ??
-                      undefined)
-                    : undefined
-                }
-                hover={analysisEnabled ? hover : mockHover}
-                makeMove={analysisEnabled ? makeMove : mockMakeMove}
-              />
-            </div>
-          ) : (
-            <div
-              id="train-page"
-              className="relative flex aspect-square h-[100vw] w-screen"
-            >
-              <GameBoard
-                game={trainingGame}
-                currentNode={controller.currentNode}
-                orientation={controller.orientation}
-                availableMoves={controller.availableMovesMapped}
-                onPlayerMakeMove={onPlayerMakeMove}
-                shapes={hoverArrow ? [hoverArrow] : []}
-                onSelectSquare={onSelectSquare}
-              />
-              {promotionFromTo ? (
-                <PromotionOverlay
-                  player={currentPlayer}
-                  file={promotionFromTo[1].slice(0, 1)}
-                  onPlayerSelectPromotion={onPlayerSelectPromotion}
+              <div className="flex min-w-0 items-center justify-center">
+                <AnalysisArrowLegend
+                  labelMode="short"
+                  className="translate-y-px justify-center gap-x-3 self-center text-[8px] font-semibold"
                 />
-              ) : null}
+              </div>
+              <div className="flex justify-center">
+                <span className="translate-y-px whitespace-nowrap text-[8px] font-extrabold leading-none text-engine-2">
+                  SF Eval
+                </span>
+              </div>
             </div>
-          )}
-          <div className="flex h-auto w-full flex-col gap-1">
-            <div className="flex-none">
-              <BoardController
-                orientation={
-                  analysisEnabled && showAnalysis
-                    ? analysisController.orientation
-                    : controller.orientation
-                }
-                setOrientation={
-                  analysisEnabled && showAnalysis
-                    ? analysisController.setOrientation
-                    : controller.setOrientation
-                }
-                currentNode={
-                  analysisEnabled && showAnalysis
-                    ? analysisController.currentNode
-                    : controller.currentNode
-                }
-                plyCount={
-                  analysisEnabled && showAnalysis
-                    ? analysisController.plyCount
-                    : controller.plyCount
-                }
-                goToNode={
-                  analysisEnabled && showAnalysis
-                    ? analysisController.goToNode
-                    : controller.goToNode
-                }
-                goToNextNode={
-                  analysisEnabled && showAnalysis
-                    ? analysisController.goToNextNode
-                    : controller.goToNextNode
-                }
-                goToPreviousNode={
-                  analysisEnabled && showAnalysis
-                    ? analysisController.goToPreviousNode
-                    : controller.goToPreviousNode
-                }
-                goToRootNode={
-                  analysisEnabled && showAnalysis
-                    ? analysisController.goToRootNode
-                    : controller.goToRootNode
-                }
-                gameTree={
-                  analysisEnabled && showAnalysis
-                    ? analysisController.gameTree
-                    : controller.gameTree
-                }
-                embedded
+            <div className="grid w-full max-w-[560px] grid-cols-[30px_minmax(0,1fr)_30px] items-stretch gap-3">
+              <div className="pointer-events-none flex min-h-0 min-w-0 justify-center self-stretch">
+                <AnalysisMaiaWinrateBar
+                  hasValue={renderedMaiaWhiteWinBar.hasValue}
+                  displayText={
+                    renderedMaiaWhiteWinBar.hasValue
+                      ? `${Math.round(renderedMaiaWhiteWinBar.percent)}%`
+                      : '--'
+                  }
+                  labelPositionTop={smoothedMaiaWhiteWinVerticalPositionLabel}
+                  variant="mobile"
+                />
+              </div>
+              <div
+                id="train-page"
+                className="relative flex aspect-square w-full"
+              >
+                <GameBoard
+                  game={trainingGame}
+                  currentNode={analysisController.currentNode}
+                  orientation={analysisController.orientation}
+                  availableMoves={analysisController.availableMoves}
+                  onPlayerMakeMove={onPlayerMakeMove}
+                  shapes={
+                    hoverArrow
+                      ? [...analysisController.arrows, hoverArrow]
+                      : [...analysisController.arrows]
+                  }
+                  onSelectSquare={onSelectSquare}
+                  goToNode={analysisController.goToNode}
+                  gameTree={analyzedGame.tree}
+                />
+                {promotionFromTo ? (
+                  <PromotionOverlay
+                    player={currentPlayer}
+                    file={promotionFromTo[1].slice(0, 1)}
+                    onPlayerSelectPromotion={onPlayerSelectPromotion}
+                  />
+                ) : null}
+              </div>
+              <div className="pointer-events-none flex min-h-0 min-w-0 justify-center self-stretch">
+                <AnalysisStockfishEvalBar
+                  hasEval
+                  displayText={displayedStockfishEvalText}
+                  labelPositionTop={smoothedEvalVerticalPositionLabel}
+                  variant="mobile"
+                />
+              </div>
+            </div>
+            <AnalysisCompactBlunderMeter
+              className="mt-3 w-full max-w-[560px]"
+              data={compactBlunderMeterData}
+              colorSanMapping={analysisController.colorSanMapping}
+              playedMove={
+                analysisController.currentNode?.mainChild?.move ?? undefined
+              }
+              hover={hover}
+              makeMove={makeMove}
+            />
+          </div>
+        ) : (
+          <div id="train-page" className="relative flex aspect-square w-full">
+            <GameBoard
+              game={trainingGame}
+              currentNode={controller.currentNode}
+              orientation={controller.orientation}
+              availableMoves={controller.availableMovesMapped}
+              onPlayerMakeMove={onPlayerMakeMove}
+              shapes={hoverArrow ? [hoverArrow] : []}
+              onSelectSquare={onSelectSquare}
+            />
+            {promotionFromTo ? (
+              <PromotionOverlay
+                player={currentPlayer}
+                file={promotionFromTo[1].slice(0, 1)}
+                onPlayerSelectPromotion={onPlayerSelectPromotion}
               />
-            </div>
-            <div className="flex w-full">
-              <Feedback
-                status={status}
-                game={trainingGame}
-                setStatus={setStatus}
-                controller={controller}
-                setAndGiveUp={setAndGiveUp}
-                getNewGame={getNewGame}
-                lastAttemptedMove={lastAttemptedMove}
-                setLastAttemptedMove={setLastAttemptedMove}
-                solutionMoveSan={solutionMoveSan}
-              />
-            </div>
-            <StatsDisplay stats={stats} unit="puzzles" />
-            <div
-              id="analysis"
-              className="flex w-full flex-col gap-1 overflow-hidden"
-            >
-              {/* Analysis Toggle Bar - only show when puzzle is complete */}
-              {showAnalysis && (
-                <div className="flex items-center justify-between rounded bg-glass px-4 py-2">
-                  <div className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-xl">
-                      analytics
-                    </span>
-                    <h3 className="font-semibold">Analysis</h3>
-                  </div>
-                  <button
-                    onClick={handleToggleAnalysis}
-                    className={`flex items-center gap-2 rounded px-3 py-1 text-sm transition-colors ${
-                      analysisEnabled
-                        ? 'bg-human-4 text-white hover:bg-human-4/80'
-                        : 'bg-glass text-secondary hover:bg-glass-strong'
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-sm">
-                      {analysisEnabled ? 'visibility' : 'visibility_off'}
-                    </span>
-                    {analysisEnabled ? 'Hide' : 'Show'}
-                  </button>
-                </div>
-              )}
-
-              <div className="relative border-t border-glass-border bg-glass backdrop-blur-md">
+            ) : null}
+          </div>
+        )}
+        <div className="border-y border-glass-border bg-glass backdrop-blur-md">
+          <MoveStrip flip placeholder="No moves yet." />
+          <div className="border-t border-glass-border">
+            <PuzzleBar
+              status={status}
+              turn={puzzleTurn}
+              lastAttemptedMove={lastAttemptedMove}
+              solutionMoveSan={solutionMoveSan}
+              ratingChange={ratingChange}
+              rating={viewing ? undefined : stats.rating}
+              analysisEnabled={analysisEnabled}
+              onToggleAnalysis={handleToggleAnalysis}
+              onTryAgain={() => {
+                setStatus('default')
+                setLastAttemptedMove(null)
+                controller.reset()
+              }}
+              onGiveUp={setAndGiveUp}
+              onNextPuzzle={getNewGame}
+            />
+          </div>
+        </div>
+        <div id="analysis" className="flex w-full flex-col overflow-hidden">
+          {analysisEnabled ? (
+            <>
+              <div className="border-b border-glass-border bg-glass backdrop-blur-md">
                 <SimplifiedAnalysisOverview
                   highlightProps={{
-                    setCurrentMaiaModel:
-                      analysisEnabled && showAnalysis
-                        ? analysisController.setCurrentMaiaModel
-                        : () => void 0,
-                    hover: analysisEnabled && showAnalysis ? hover : mockHover,
-                    makeMove:
-                      analysisEnabled && showAnalysis ? makeMove : mockMakeMove,
-                    currentMaiaModel:
-                      analysisEnabled && showAnalysis
-                        ? analysisController.currentMaiaModel
-                        : 'maia_kdd_1500',
-                    recommendations:
-                      analysisEnabled && showAnalysis
-                        ? analysisController.moveRecommendations
-                        : emptyRecommendations,
-                    moveEvaluation:
-                      analysisEnabled && showAnalysis
-                        ? (analysisController.moveEvaluation as {
-                            maia?: MaiaEvaluation
-                            stockfish?: StockfishEvaluation
-                          })
-                        : {
-                            maia: undefined,
-                            stockfish: undefined,
-                          },
-                    colorSanMapping:
-                      analysisEnabled && showAnalysis
-                        ? analysisController.colorSanMapping
-                        : {},
-                    boardDescription:
-                      analysisEnabled && showAnalysis
-                        ? analysisController.boardDescription
-                        : {
-                            segments: [
-                              {
-                                type: 'text',
-                                content:
-                                  'Complete the puzzle to unlock analysis, or analysis is disabled.',
-                              },
-                            ],
-                          },
+                    setCurrentMaiaModel: analysisController.setCurrentMaiaModel,
+                    hover,
+                    makeMove,
+                    currentMaiaModel: analysisController.currentMaiaModel,
+                    recommendations: analysisController.moveRecommendations,
+                    moveEvaluation: analysisController.moveEvaluation as {
+                      maia?: MaiaEvaluation
+                      stockfish?: StockfishEvaluation
+                    },
+                    colorSanMapping: analysisController.colorSanMapping,
+                    boardDescription: analysisController.boardDescription,
                     currentNode: analysisController.currentNode ?? undefined,
                     simplified: true,
                     hideWhiteWinRateSummary: true,
                     hideStockfishEvalSummary: true,
                   }}
                   blunderMeterProps={{
-                    hover: analysisEnabled && showAnalysis ? hover : mockHover,
-                    makeMove:
-                      analysisEnabled && showAnalysis ? makeMove : mockMakeMove,
-                    data:
-                      analysisEnabled && showAnalysis
-                        ? analysisController.blunderMeter
-                        : emptyBlunderMeterData,
-                    colorSanMapping:
-                      analysisEnabled && showAnalysis
-                        ? analysisController.colorSanMapping
-                        : {},
-                    moveEvaluation:
-                      analysisEnabled && showAnalysis
-                        ? analysisController.moveEvaluation
-                        : undefined,
-                    playerToMove:
-                      analysisEnabled && showAnalysis
-                        ? (analysisController.currentNode?.turn ?? 'w')
-                        : 'w',
+                    hover,
+                    makeMove,
+                    data: analysisController.blunderMeter,
+                    colorSanMapping: analysisController.colorSanMapping,
+                    moveEvaluation: analysisController.moveEvaluation,
+                    playerToMove: analysisController.currentNode?.turn ?? 'w',
                   }}
-                  analysisEnabled={analysisEnabled && showAnalysis}
+                  analysisEnabled
                   hideBlunderMeter={true}
                 />
-                {!analysisEnabled && showAnalysis && (
-                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-backdrop/90 backdrop-blur-sm">
-                    <div className="rounded border border-glass-border bg-glass p-4 text-center shadow-lg">
-                      <span className="material-symbols-outlined mb-1 text-xl text-human-3">
-                        lock
-                      </span>
-                      <p className="text-xs font-medium text-primary">
-                        Analysis Disabled
-                      </p>
-                    </div>
-                  </div>
-                )}
-                {!showAnalysis && (
-                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-backdrop/90 backdrop-blur-md">
-                    <div className="rounded border border-glass-border bg-glass p-4 text-center shadow-lg">
-                      <span className="material-symbols-outlined mb-1 text-xl text-human-3">
-                        lock
-                      </span>
-                      <p className="text-xs font-medium text-primary">
-                        Analysis Locked
-                      </p>
-                    </div>
-                  </div>
-                )}
               </div>
-
-              <div className="relative">
-                <MovesByRating
-                  moves={
-                    analysisEnabled && showAnalysis
-                      ? analysisController.movesByRating
-                      : undefined
-                  }
-                  colorSanMapping={
-                    analysisEnabled && showAnalysis
-                      ? analysisController.colorSanMapping
-                      : {}
-                  }
-                  positionKey={
-                    analysisEnabled && showAnalysis
-                      ? analysisController.currentNode?.fen
-                      : undefined
-                  }
-                />
-                {!analysisEnabled && showAnalysis && (
-                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-backdrop/90 backdrop-blur-sm">
-                    <div className="rounded border border-glass-border bg-glass p-4 text-center shadow-lg">
-                      <span className="material-symbols-outlined mb-1 text-xl text-human-3">
-                        lock
-                      </span>
-                      <p className="text-xs font-medium text-primary">
-                        Analysis Disabled
-                      </p>
-                    </div>
-                  </div>
-                )}
-                {!showAnalysis && (
-                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-backdrop/90 backdrop-blur-md">
-                    <div className="rounded border border-glass-border bg-glass p-4 text-center shadow-lg">
-                      <span className="material-symbols-outlined mb-1 text-xl text-human-3">
-                        lock
-                      </span>
-                      <p className="text-xs font-medium text-primary">
-                        Analysis Locked
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-            {gamesController}
-          </div>
+              <MovesByRating
+                moves={analysisController.movesByRating}
+                colorSanMapping={analysisController.colorSanMapping}
+                positionKey={analysisController.currentNode?.fen}
+              />
+            </>
+          ) : !showAnalysis ? (
+            // In place of the analysis, which a solved puzzle opens.
+            <p className="border-b border-glass-border px-3 py-2 text-xs text-white/45">
+              Analysis opens once the puzzle is solved.
+            </p>
+          ) : null}
         </div>
+        {sessionLine || lifetimeLine ? (
+          <p className="flex justify-between gap-3 px-3 py-2 text-xs tabular-nums text-white/45">
+            <span>{sessionLine}</span>
+            <span>{lifetimeLine}</span>
+          </p>
+        ) : null}
+        {gamesController}
       </div>
-    </motion.div>
+    </TreeControllerContext.Provider>
   )
 
   return (

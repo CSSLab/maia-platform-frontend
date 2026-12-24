@@ -31,6 +31,8 @@ const stepButton =
 interface Props {
   /** Said in the row before the first move, in place of the moves. */
   placeholder?: string
+  /** Leads the row with a button that turns the board around. */
+  flip?: boolean
 }
 
 /**
@@ -39,9 +41,16 @@ interface Props {
  * them. Looking at an earlier position, a third button goes back to the
  * latest one.
  */
-export const MoveStrip: React.FC<Props> = ({ placeholder }: Props) => {
-  const { gameTree, currentNode, goToNode, goToNextNode, goToPreviousNode } =
-    useContext(TreeControllerContext)
+export const MoveStrip: React.FC<Props> = ({ placeholder, flip }: Props) => {
+  const {
+    gameTree,
+    currentNode,
+    goToNode,
+    goToNextNode,
+    goToPreviousNode,
+    orientation,
+    setOrientation,
+  } = useContext(TreeControllerContext)
   const scrollerRef = useRef<HTMLDivElement>(null)
   const currentRef = useRef<HTMLButtonElement>(null)
 
@@ -83,6 +92,19 @@ export const MoveStrip: React.FC<Props> = ({ placeholder }: Props) => {
 
   return (
     <div className="flex h-10 w-full items-stretch">
+      {flip ? (
+        <button
+          aria-label="Flip the board"
+          onClick={() =>
+            setOrientation(orientation === 'white' ? 'black' : 'white')
+          }
+          className={`${stepButton} border-r border-glass-border`}
+        >
+          <span className="material-symbols-outlined !text-[20px] !leading-none">
+            swap_vert
+          </span>
+        </button>
+      ) : null}
       <button
         aria-label="Previous move"
         onClick={goToPreviousNode}

@@ -72,35 +72,21 @@ const DesktopLayout = () => (
   </div>
 )
 
+// The phone page's rows and board, empty: its title row, a row for each
+// side around the board, the moves row, then the guess.
 const MobileLayout = () => (
-  <div className="flex h-full flex-1 flex-col justify-center gap-1">
-    <div className="mt-2 flex h-full flex-col items-start justify-start">
-      <div className="flex h-auto w-full flex-col gap-2">
-        <div className="w-screen">
-          <GameInfo title="Bot or Not" icon="smart_toy" type="turing">
-            <Players />
-          </GameInfo>
-        </div>
-      </div>
-      <div className="relative flex aspect-square h-[100vw] w-screen">
-        <EmptyBoard />
-      </div>
-      <div className="flex h-auto w-full flex-col gap-2">
-        <div className="flex w-full flex-col overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md">
-          {/* The move list's row, as tall as the result it ends with. */}
-          <div className="w-full px-2">
-            <div className="invisible min-w-fit border-b border-t px-4 py-1 text-sm">
-              draw
-            </div>
-          </div>
-          <div className="border-t border-glass-border">
-            <Controls />
-          </div>
-          <div className="w-full border-t border-glass-border">
-            <TuringSubmission rating={0} />
-          </div>
-        </div>
-      </div>
+  <div className="mx-auto flex w-full max-w-3xl flex-col">
+    <div className="flex h-10 w-full items-center pl-3 phone-short:hidden">
+      <h2 className="text-[15px] font-semibold text-white">Bot or Not</h2>
+    </div>
+    <div className="h-8" />
+    <div className="relative flex aspect-square w-full">
+      <EmptyBoard />
+    </div>
+    <div className="h-8" />
+    <div className="border-y border-glass-border bg-glass backdrop-blur-md">
+      <div className="h-10" />
+      <div className="h-[108px] border-t border-glass-border" />
     </div>
   </div>
 )

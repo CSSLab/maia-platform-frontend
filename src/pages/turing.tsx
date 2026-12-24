@@ -20,6 +20,10 @@ import {
   TuringSubmission,
 } from 'src/components'
 import { MaterialBalance } from 'src/components/Common/MaterialBalance'
+import { MoveStrip } from 'src/components/Board/MoveStrip'
+import { PhoneTitleRow } from 'src/components/Common/PhoneTitleRow'
+import { TuringGuessBar } from 'src/components/Turing/TuringGuessBar'
+import { TuringSideRow } from 'src/components/Turing/TuringSideRow'
 import { AllStats } from 'src/hooks/useStats'
 import { TuringGame } from 'src/types/turing'
 import { useTuringController } from 'src/hooks/useTuringController/useTuringController'
@@ -257,80 +261,52 @@ const Turing: React.FC<Props> = (props: Props) => {
     </motion.div>
   )
 
+  // A phone's page, top to bottom: what the page is, the far side, the
+  // board, the near side, the moves, then the guess (after it: the answer
+  // and the way to the next game). The history follows.
+  const sessionLine =
+    stats.session.gamesPlayed > 0
+      ? `This session: ${stats.session.gamesWon} of ${stats.session.gamesPlayed} right`
+      : undefined
+  const lifetimeLine =
+    stats.lifetime && stats.lifetime.gamesPlayed > 0
+      ? `All time: ${stats.lifetime.gamesWon} of ${stats.lifetime.gamesPlayed}`
+      : undefined
   const mobileLayout = (
-    <motion.div
-      variants={containerVariants}
-      initial="hidden"
-      animate="visible"
-      exit="exit"
-      style={{ willChange: 'transform, opacity' }}
-    >
-      <div className="flex h-full flex-1 flex-col justify-center gap-1">
-        <motion.div
-          variants={itemVariants}
-          className="mt-2 flex h-full flex-col items-start justify-start"
-        >
-          <div className="flex h-auto w-full flex-col gap-2">
-            <div className="w-screen">
-              <GameInfo title="Bot or Not" icon="smart_toy" type="turing">
-                {Info}
-              </GameInfo>
-            </div>
-          </div>
-          <div
-            id="turing-page"
-            className="relative flex aspect-square h-[100vw] w-screen"
-          >
-            <GameBoard
-              game={game}
-              currentNode={controller.currentNode}
-              orientation={controller.orientation}
-            />
-          </div>
-          <div className="flex h-auto w-full flex-col gap-2">
-            <div className="flex w-full flex-col overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md">
-              <div className="relative bottom-0 flex-1 overflow-hidden">
-                <MovesContainer
-                  game={game}
-                  termination={game.termination}
-                  embedded
-                  heightClass="h-full"
-                />
-              </div>
-              <div className="border-t border-glass-border">
-                <BoardController
-                  orientation={controller.orientation}
-                  setOrientation={controller.setOrientation}
-                  currentNode={controller.currentNode}
-                  plyCount={controller.plyCount}
-                  goToNode={controller.goToNode}
-                  goToNextNode={controller.goToNextNode}
-                  goToPreviousNode={controller.goToPreviousNode}
-                  goToRootNode={controller.goToRootNode}
-                  gameTree={controller.gameTree}
-                  embedded
-                />
-              </div>
-              <div
-                id="turing-submission"
-                className="w-full border-t border-glass-border"
-              >
-                <TuringSubmission rating={stats.rating ?? 0} />
-              </div>
-            </div>
-          </div>
-        </motion.div>
-        <motion.div variants={itemVariants}>
-          <StatsDisplay stats={stats} />
-        </motion.div>
-        <motion.div
-          variants={itemVariants}
-          className="relative bottom-0 flex h-full min-h-[38px] flex-1 flex-col justify-end overflow-auto"
-        >
-          <TuringLog />
-        </motion.div>
+    <div className="mx-auto flex w-full max-w-3xl flex-col">
+      {/* A short phone has no room for the title row over the game. */}
+      <PhoneTitleRow
+        title="Bot or Not"
+        tour="turing"
+        rating={stats.rating}
+        provisional={stats.provisional}
+        className="phone-short:hidden"
+      />
+      <TuringSideRow
+        color={controller.orientation === 'white' ? 'black' : 'white'}
+      />
+      <div id="turing-page" className="relative flex aspect-square w-full">
+        <GameBoard
+          game={game}
+          currentNode={controller.currentNode}
+          orientation={controller.orientation}
+        />
       </div>
-    </motion.div>
+      <TuringSideRow color={controller.orientation} />
+      <div className="border-y border-glass-border bg-glass backdrop-blur-md">
+        <MoveStrip flip placeholder="No moves were played." />
+        <div id="turing-submission" className="border-t border-glass-border">
+          <TuringGuessBar rating={stats.rating ?? 0} />
+        </div>
+      </div>
+      {sessionLine || lifetimeLine ? (
+        <p className="flex justify-between gap-3 px-3 py-2 text-xs tabular-nums text-white/45">
+          <span>{sessionLine}</span>
+          <span>{lifetimeLine}</span>
+        </p>
+      ) : null}
+      <TuringLog />
+    </div>
   )
 
   return (

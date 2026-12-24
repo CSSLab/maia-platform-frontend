@@ -9,7 +9,7 @@ import { useGameClock } from './GameClock'
 // A black piece among those taken gets a thin, crisp light outline in place
 // of the usual soft glow: the counterpart of a white piece's dark outline, so
 // neither colour stands out more than the other on the dark row.
-const TAKEN_BLACK_PIECE =
+export const TAKEN_BLACK_PIECE =
   '[--edge:rgba(255,255,255,0.55)] [&>piece]:![filter:drop-shadow(0.5px_0_0_var(--edge))_drop-shadow(-0.5px_0_0_var(--edge))_drop-shadow(0_0.5px_0_var(--edge))_drop-shadow(0_-0.5px_0_var(--edge))]'
 
 // Under this much time the running clock turns red.
