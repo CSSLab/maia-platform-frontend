@@ -1,0 +1,128 @@
+import React from 'react'
+
+import Link from 'src/components/Common/Link'
+
+import { LiveBoard, formatEval, resultText, surname } from './feed'
+
+/** Maia's chances as a thin bar: White, draw, Black. */
+export const SlimBar: React.FC<{
+  bar: LiveBoard['bar']
+  className?: string
+}> = ({ bar, className = '' }) => {
+  if (!bar)
+    return <div className={`h-1.5 rounded-full bg-white/[0.06] ${className}`} />
+  // The draw's share is what is left between the two (so the three always fill the bar).
+  const [w, d, b] = bar
+  const pct = (v: number) => `${Math.round(v * 100)}%`
+  return (
+    <div
+      className={`flex h-1.5 overflow-hidden rounded-full ${className}`}
+      title={`Maia: White ${pct(w)}, draw ${pct(d)}, Black ${pct(b)}`}
+    >
+      <div
+        className="bg-[#ececec] transition-[width] duration-500 ease-out"
+        style={{ width: `${w * 100}%` }}
+      />
+      <div className="flex-1 bg-[#8f8f8f]" />
+      <div
+        className="bg-[#3f3a3b] transition-[width] duration-500 ease-out"
+        style={{ width: `${b * 100}%` }}
+      />
+    </div>
+  )
+}
+
+export const LiveDot: React.FC<{ className?: string }> = ({
+  className = '',
+}) => (
+  <span className={`relative flex h-2 w-2 shrink-0 ${className}`}>
+    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-60" />
+    <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
+  </span>
+)
+
+/** White's or Black's piece colour as a dot. */
+export const ColourDot: React.FC<{ white: boolean; className?: string }> = ({
+  white,
+  className = '',
+}) => (
+  <span
+    title={white ? 'White' : 'Black'}
+    className={`h-2 w-2 shrink-0 rounded-full border ${
+      white ? 'border-white/40 bg-[#ececec]' : 'border-white/30 bg-[#2b2728]'
+    } ${className}`}
+  />
+)
+
+/** The points a player has from the game, once it's over. */
+export const gamePoints = (result: string, white: boolean) =>
+  result === '1/2-1/2'
+    ? '½'
+    : result === '1-0'
+      ? white
+        ? '1'
+        : '0'
+      : result === '0-1'
+        ? white
+          ? '0'
+          : '1'
+        : ''
+
+/**
+ * A game as one line: White, how it stands, Black. While it is played the
+ * middle is Maia's bar (White's share on White's side) with Stockfish's eval
+ * at the end of the line; once it is over, the result.
+ */
+export const GameRow: React.FC<{
+  board: LiveBoard
+  href: string
+  /** The game the page is on (a game's own list of the others). */
+  current?: boolean
+  onClick?: () => void
+}> = ({ board, href, current = false, onClick }) => {
+  const done = board.status === 'done'
+  const name = (white: boolean) => {
+    const won = done && board.result === (white ? '1-0' : '0-1')
+    return (
+      <span
+        className={`min-w-0 truncate ${white ? 'text-right' : ''} ${
+          done && !won ? 'text-secondary' : 'text-primary'
+        } ${won ? 'font-semibold' : ''}`}
+      >
+        {surname((white ? board.white : board.black).name)}
+      </span>
+    )
+  }
+  return (
+    <Link
+      href={href}
+      onClick={onClick}
+      aria-current={current ? 'page' : undefined}
+      className={`grid h-9 grid-cols-[1.5rem_minmax(0,1fr)_4rem_minmax(0,1fr)_2.5rem] items-center gap-2 rounded-md px-2 text-sm transition-colors sm:grid-cols-[1.75rem_minmax(0,1fr)_6rem_minmax(0,1fr)_2.75rem] sm:gap-3 ${
+        current ? 'bg-white/10' : 'hover:bg-white/[0.07]'
+      }`}
+      style={{ contentVisibility: 'auto', containIntrinsicSize: '0 2.25rem' }}
+    >
+      <span className="text-right text-xs tabular-nums text-secondary/70">
+        {board.board ?? ''}
+      </span>
+      {name(true)}
+      {done ? (
+        <span className="text-center text-xs font-semibold tabular-nums text-primary">
+          {resultText(board.result)}
+        </span>
+      ) : board.status === 'live' ? (
+        <SlimBar bar={board.bar} />
+      ) : (
+        <span className="text-center text-xs text-secondary/60">v</span>
+      )}
+      {name(false)}
+      <span
+        className="text-right text-xs tabular-nums text-engine-2"
+        title="Stockfish, from White's side"
+      >
+        {board.status === 'live' ? formatEval(board.sf_cp, board.sf_mate) : ''}
+      </span>
+    </Link>
+  )
+}
