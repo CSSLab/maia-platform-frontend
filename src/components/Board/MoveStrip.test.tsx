@@ -31,9 +31,11 @@ const renderStrip = (
   tree: GameTree,
   currentNode: GameNode,
   placeholder?: string,
+  flip?: boolean,
 ) => {
   const goToNode = jest.fn()
   const goToPreviousNode = jest.fn()
+  const setOrientation = jest.fn()
   render(
     <TreeControllerContext.Provider
       value={{
@@ -41,7 +43,7 @@ const renderStrip = (
         currentNode,
         setCurrentNode: jest.fn(),
         orientation: 'white',
-        setOrientation: jest.fn(),
+        setOrientation,
         goToNode,
         goToNextNode: jest.fn(),
         goToPreviousNode,
@@ -49,10 +51,10 @@ const renderStrip = (
         plyCount: 0,
       }}
     >
-      <MoveStrip placeholder={placeholder} />
+      <MoveStrip placeholder={placeholder} flip={flip} />
     </TreeControllerContext.Provider>,
   )
-  return { goToNode, goToPreviousNode }
+  return { goToNode, goToPreviousNode, setOrientation }
 }
 
 describe("a phone's row of moves", () => {
@@ -87,5 +89,23 @@ describe("a phone's row of moves", () => {
     const tree = treeOf(['e4', 'e5'])
     renderStrip(tree, tree.getMainLine()[2])
     expect(screen.queryByLabelText('Latest move')).toBeNull()
+  })
+
+  it('turns the board around from the row when asked to carry the button', () => {
+    const tree = treeOf(['e4'])
+    const { setOrientation } = renderStrip(
+      tree,
+      tree.getRoot(),
+      undefined,
+      true,
+    )
+    fireEvent.click(screen.getByLabelText('Flip the board'))
+    expect(setOrientation).toHaveBeenCalledWith('black')
+  })
+
+  it('has no flip button on the play screen, whose action bar has one', () => {
+    const tree = treeOf(['e4'])
+    renderStrip(tree, tree.getRoot())
+    expect(screen.queryByLabelText('Flip the board')).toBeNull()
   })
 })
