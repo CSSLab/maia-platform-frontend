@@ -260,11 +260,13 @@ export const LiveLobby: React.FC<{ eventId: string }> = ({ eventId }) => {
     fetchedAt,
   } = useLiveRound(eventId, roundRef?.id ?? null)
   const fetched = useMemo(() => ({ asOf, at: fetchedAt }), [asOf, fetchedAt])
-  const standings = useLiveStandings(
+  const table = useLiveStandings(
     eventId,
     section?.id ?? null,
     section?.standings_utc,
   )
+  // Before the first pairings the table has nobody in it: nothing to show.
+  const standings = table && table.players.length > 0 ? table : null
 
   const go = (next: { section?: string; round?: string }) =>
     void router.replace(
