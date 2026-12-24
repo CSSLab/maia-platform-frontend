@@ -14,6 +14,7 @@ import {
   JoinedDate,
   Loading,
   ProfileLeaderboardBadges,
+  ProfileLoadFailure,
 } from 'src/components'
 import { useLeaderboardStatus } from 'src/hooks/useLeaderboardStatus'
 
@@ -21,6 +22,9 @@ const ProfilePage: NextPage = () => {
   const router = useRouter()
   const { user } = useContext(AuthContext)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  // Counts presses of "Try again", each of which loads the stats again.
+  const [attempt, setAttempt] = useState(0)
   const [stats, setStats] = useState<PlayerStats>({
     regularRating: 0,
     regularWins: 0,
@@ -70,8 +74,13 @@ const ProfilePage: NextPage = () => {
   useEffect(() => {
     const fetchStats = async () => {
       setLoading(true)
-      const playerStats = await fetchPlayerStats()
-      setStats(playerStats)
+      setFailed(false)
+      try {
+        setStats(await fetchPlayerStats())
+      } catch (error) {
+        console.warn('Failed to load profile stats:', error)
+        setFailed(true)
+      }
       setLoading(false)
     }
 
@@ -83,7 +92,7 @@ const ProfilePage: NextPage = () => {
     }
 
     fetchStats()
-  }, [user])
+  }, [user, attempt])
 
   return (
     <>
@@ -93,7 +102,11 @@ const ProfilePage: NextPage = () => {
       </Head>
       <AuthenticatedWrapper>
         <Loading isLoading={loading}>
-          <Profile stats={stats} />
+          {failed ? (
+            <ProfileLoadFailure onRetry={() => setAttempt((n) => n + 1)} />
+          ) : (
+            <Profile stats={stats} />
+          )}
         </Loading>
       </AuthenticatedWrapper>
     </>

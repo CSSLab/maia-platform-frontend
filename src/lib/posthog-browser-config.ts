@@ -10,6 +10,7 @@ const EXTENSION_URL =
   /^(chrome|moz|safari|safari-web|ms-browser)-extension:\/\//
 
 type ExceptionList = {
+  type?: string
   value?: string
   stacktrace?: { frames?: { filename?: string }[] }
 }[]
@@ -42,6 +43,20 @@ const isExtensionError = (event: CaptureResult) => {
 const isLeaveGameDeclined = (event: CaptureResult) =>
   exceptionList(event).some((e) => e.value?.includes(LEAVE_GAME_ABORT))
 
+/**
+ * A request or live stream the site cancelled itself, reported as a rejected
+ * promise: the home page's and a broadcast's Lichess streams, stopped when
+ * their page is left ("AbortError: signal is aborted without reason" in
+ * Chrome, "AbortError: The operation was aborted." in Firefox). Nothing
+ * failed. Only the error thrown is looked at, not what caused it.
+ */
+const isCancelledRequest = (event: CaptureResult) => {
+  const thrown = exceptionList(event)[0]
+  return (
+    thrown?.type === 'AbortError' || !!thrown?.value?.startsWith('AbortError:')
+  )
+}
+
 export const dropUnwantedEvents = (event: CaptureResult | null) => {
   if (!event) {
     return event
@@ -51,7 +66,8 @@ export const dropUnwantedEvents = (event: CaptureResult | null) => {
     event.event === '$autocapture' ||
     event.event === COPY_AUTOCAPTURE_EVENT ||
     isExtensionError(event) ||
-    isLeaveGameDeclined(event)
+    isLeaveGameDeclined(event) ||
+    isCancelledRequest(event)
   ) {
     return null
   }
