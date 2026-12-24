@@ -55,7 +55,7 @@ const EVENT_PILLS = [
   {
     href: '/live/wrb-2026',
     label: 'World Rapid and Blitz 2026, live',
-    lines: ['RAPID', '& BLITZ'],
+    lines: ['WORLD RAPID', '& BLITZ'],
   },
 ]
 

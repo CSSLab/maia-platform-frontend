@@ -1,4 +1,4 @@
-import { countdownParts, eventStart } from './countdown'
+import { countdownParts, eventStart, shortEventName } from './countdown'
 import type { LiveEvent, LiveRoundRef } from './feed'
 
 const round = (
@@ -54,5 +54,13 @@ describe('the countdown to an event', () => {
     })
     expect(countdownParts(0)).toBeNull()
     expect(countdownParts(-5000)).toBeNull()
+  })
+
+  it('names the event without the organiser and the year', () => {
+    expect(shortEventName('FIDE World Rapid & Blitz 2026')).toBe(
+      'World Rapid & Blitz',
+    )
+    expect(shortEventName('Tata Steel Masters')).toBe('Tata Steel Masters')
+    expect(shortEventName(undefined)).toBe('')
   })
 })

@@ -28,3 +28,14 @@ export const countdownParts = (ms: number) => {
     seconds: s % 60,
   }
 }
+
+/**
+ * An event's name as it is said in a sentence: without the organiser in
+ * front or the year behind ("FIDE World Rapid & Blitz 2026" is the
+ * "World Rapid & Blitz").
+ */
+export const shortEventName = (name: string | null | undefined) =>
+  (name ?? '')
+    .trim()
+    .replace(/^FIDE\s+/i, '')
+    .replace(/\s+\d{4}$/, '')
