@@ -4,7 +4,7 @@ import { useRouter } from 'next/router'
 import Link from 'src/components/Common/Link'
 
 import { GameRow, LiveDot, SlimBar, gamePoints } from './boardParts'
-import { countdownParts, eventStart } from './countdown'
+import { countdownParts, eventStart, shortEventName } from './countdown'
 import {
   LiveBoard,
   LivePlayer,
@@ -126,7 +126,12 @@ const startsAt = (utc: string | null | undefined) => {
 }
 
 /** Before the first round: how long until it starts, counted down each second. */
-const Countdown: React.FC<{ start: number }> = ({ start }) => {
+const Countdown: React.FC<{ start: number; name?: string }> = ({
+  start,
+  name,
+}) => {
+  const what = shortEventName(name)
+  const subject = what ? `The ${what}` : 'The first round'
   const now = useNow(1000)
   const left = countdownParts(start - now)
   const when = new Date(start).toLocaleString([], {
@@ -150,13 +155,11 @@ const Countdown: React.FC<{ start: number }> = ({ start }) => {
     : []
   return (
     <section
-      aria-label="Time until the first round"
+      aria-label="Time until the event starts"
       className="mt-5 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-7 text-center"
     >
       <p className="text-sm text-secondary">
-        {left
-          ? 'The first round starts in'
-          : 'The first round is about to start'}
+        {left ? `${subject} starts in` : `${subject} is about to start`}
       </p>
       {left ? (
         <div role="timer" className="mt-3 flex justify-center gap-5 sm:gap-9">
@@ -315,7 +318,7 @@ export const LiveLobby: React.FC<{ eventId: string }> = ({ eventId }) => {
         {event?.name ?? ' '}
       </h1>
 
-      {start != null ? <Countdown start={start} /> : null}
+      {start != null ? <Countdown start={start} name={event?.name} /> : null}
 
       {sections.length > 1 ? (
         <div className="-mx-4 mt-4 flex gap-5 overflow-x-auto border-b border-white/10 px-4 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
