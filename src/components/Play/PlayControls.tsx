@@ -4,7 +4,10 @@ import { usePostGameCtas } from 'src/hooks/usePostGameCtas'
 import { PlayedGame } from 'src/types'
 import { ResignationConfirmModal } from 'src/components'
 import { AuthContext } from 'src/contexts/AuthContext'
+import { WindowSizeContext } from 'src/contexts/WindowSizeContext'
 import { LichessSignInButton } from 'src/components/Common/LichessSignInButton'
+import { GameOverBar } from './GameOverBar'
+import { BarAction, FlipAction, ThinkingTimeAction } from './BarAction'
 
 type PracticeAction = 'takeBack' | 'addTime'
 
@@ -107,6 +110,9 @@ export const PlayControls: React.FC<Props> = ({
   addTime,
 }: Props) => {
   const { user } = useContext(AuthContext)
+  // A phone (and a tablet: the stacked layout) gets a bar of actions under
+  // the moves in place of the side panel's stack of buttons.
+  const { isMobile } = useContext(WindowSizeContext)
   const [showResignConfirm, setShowResignConfirm] = useState(false)
   // Practice actions ask first, so a stray tap doesn't undo a move: the
   // first tap turns the button into a confirm button, the second acts.
@@ -128,6 +134,37 @@ export const PlayControls: React.FC<Props> = ({
     return () => clearTimeout(timeout)
   }, [confirming])
 
+  const practiceBarAction = (
+    action: PracticeAction,
+    onConfirm: (() => void) | undefined,
+    icon: string,
+    label: string,
+    title: string,
+  ) => {
+    const isConfirming = confirming === action && !!onConfirm
+    return (
+      <BarAction
+        icon={isConfirming ? 'check' : icon}
+        label={isConfirming ? 'Confirm' : label}
+        title={title}
+        tone={isConfirming ? 'confirm' : 'plain'}
+        disabled={!onConfirm}
+        onBlur={() => {
+          if (isConfirming) setConfirming(null)
+        }}
+        onClick={() => {
+          if (!onConfirm) return
+          if (isConfirming) {
+            setConfirming(null)
+            onConfirm()
+          } else {
+            setConfirming(action)
+          }
+        }}
+      />
+    )
+  }
+
   const handleResignClick = () => {
     setShowResignConfirm(true)
   }
@@ -138,9 +175,86 @@ export const PlayControls: React.FC<Props> = ({
     }
   }
 
+  const showSignIn = !!user && !user.lichessId
+  const hasGameOverExtras = !!onShare || !!returnTo || !!feedback || showSignIn
+  // After the result and its buttons, on a phone or in the side panel.
+  const gameOverExtras = (
+    <>
+      {onShare ? (
+        <button
+          onClick={onShare}
+          className="flex items-center justify-center gap-2 rounded-md bg-human-4 px-4 py-2 text-sm font-semibold tracking-wide text-white transition-colors duration-200 hover:bg-human-4/80"
+        >
+          <span className="material-symbols-outlined !text-base">link</span>
+          SHARE THIS CHALLENGE
+        </button>
+      ) : null}
+      {returnTo ? (
+        <button
+          onClick={returnTo}
+          className="flex items-center justify-center rounded-md border border-glass-border bg-glass px-4 py-2 text-sm font-semibold tracking-wide text-white/90 transition-colors duration-200 hover:bg-glass-stronger"
+        >
+          {returnToLabel}
+        </button>
+      ) : null}
+      {feedback}
+      {/* Guests only (`user` is null until the account has loaded). A
+              first sign-in keeps the guest's rating and games, and only
+              signed-in players are on the leaderboard. It comes back to
+              /play: this page, without its game, would start a new one. */}
+      {showSignIn ? (
+        <div className="mt-1 flex flex-col gap-2 border-t border-glass-border pt-3">
+          <p className="text-center text-xs leading-relaxed text-white/70">
+            Sign in to keep your rating and games on any device, and to appear
+            on the leaderboard.
+          </p>
+          <LichessSignInButton
+            source="game_over"
+            returnTo="/play"
+            className="whitespace-nowrap px-2 md:text-[13px]"
+          />
+        </div>
+      ) : null}
+    </>
+  )
+
   return (
     <div className="flex w-full flex-col">
-      {gameOver ? (
+      {gameOver && isMobile ? (
+        // On a phone the result and its two buttons take the place of the
+        // game's bar of actions; the rest (the questions about the game
+        // first) follows under it.
+        <>
+          <GameOverBar
+            onAnalyze={
+              game.id
+                ? () => {
+                    postGameClick('analyze')
+                    window.open(`/analysis/${game.id}/play`, '_blank')
+                  }
+                : undefined
+            }
+            onPlayAgain={
+              playAgain
+                ? () => {
+                    postGameClick('play_again')
+                    playAgain()
+                  }
+                : undefined
+            }
+          />
+          {result || hasGameOverExtras ? (
+            // The questions and the sign-in prompt each bring their own rule
+            // above them.
+            <div
+              className={`flex flex-col gap-2 px-3 pb-3 ${result || onShare || returnTo ? 'border-t border-glass-border pt-3' : ''}`}
+            >
+              {result}
+              {gameOverExtras}
+            </div>
+          ) : null}
+        </>
+      ) : gameOver ? (
         <div className="flex flex-col gap-2 py-1">
           {result}
           {/* Side by side where both labels fit on one line (a phone, a wide
@@ -171,41 +285,55 @@ export const PlayControls: React.FC<Props> = ({
               ) : null}
             </div>
           ) : null}
-          {onShare ? (
-            <button
-              onClick={onShare}
-              className="flex items-center justify-center gap-2 rounded-md bg-human-4 px-4 py-2 text-sm font-semibold tracking-wide text-white transition-colors duration-200 hover:bg-human-4/80"
-            >
-              <span className="material-symbols-outlined !text-base">link</span>
-              SHARE THIS CHALLENGE
-            </button>
+          {gameOverExtras}
+        </div>
+      ) : isMobile ? (
+        <div className="flex w-full items-stretch">
+          <p className="sr-only" aria-live="polite">
+            {playerActive ? 'Your turn' : 'Waiting for opponent'}
+          </p>
+          <FlipAction />
+          {practice
+            ? practiceBarAction(
+                'takeBack',
+                takeBack,
+                'undo',
+                'Takeback',
+                'Take back your last move',
+              )
+            : null}
+          {practice && addTime
+            ? practiceBarAction(
+                'addTime',
+                addTime,
+                'more_time',
+                '+15s',
+                'Add 15 seconds to your clock',
+              )
+            : null}
+          {simulateMaiaTime !== undefined && setSimulateMaiaTime ? (
+            <ThinkingTimeAction
+              simulateMaiaTime={simulateMaiaTime}
+              setSimulateMaiaTime={setSimulateMaiaTime}
+            />
           ) : null}
-          {returnTo ? (
-            <button
-              onClick={returnTo}
-              className="flex items-center justify-center rounded-md border border-glass-border bg-glass px-4 py-2 text-sm font-semibold tracking-wide text-white/90 transition-colors duration-200 hover:bg-glass-stronger"
-            >
-              {returnToLabel}
-            </button>
+          {offerDraw ? (
+            <BarAction
+              icon="handshake"
+              label="Draw"
+              title="Offer a draw"
+              onClick={offerDraw}
+              disabled={!playerActive}
+            />
           ) : null}
-          {feedback}
-          {/* Guests only (`user` is null until the account has loaded). A
-              first sign-in keeps the guest's rating and games, and only
-              signed-in players are on the leaderboard. It comes back to
-              /play: this page, without its game, would start a new one. */}
-          {user && !user.lichessId ? (
-            <div className="mt-1 flex flex-col gap-2 border-t border-glass-border pt-3">
-              <p className="text-center text-xs leading-relaxed text-white/70">
-                Sign in to keep your rating and games on any device, and to
-                appear on the leaderboard.
-              </p>
-              <LichessSignInButton
-                source="game_over"
-                returnTo="/play"
-                className="whitespace-nowrap px-2 md:text-[13px]"
-              />
-            </div>
-          ) : null}
+          <BarAction
+            icon="flag"
+            label="Resign"
+            title="Resign the game"
+            tone="danger"
+            onClick={handleResignClick}
+            disabled={!resign || !playerActive}
+          />
         </div>
       ) : (
         <>

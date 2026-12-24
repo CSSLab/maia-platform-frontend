@@ -88,6 +88,18 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
   }, [])
   useEffect(() => whenPageCloses(() => reportEnd('left')), [reportEnd])
 
+  // On a phone the tour scrolls the page to each step's subject. When it
+  // ends, the page goes back to where it was when the tour began: left at
+  // the last step, a game's board was off the top of the screen.
+  const scrollBeforeTour = useRef<number | null>(null)
+  const restoreScroll = useCallback(() => {
+    const top = scrollBeforeTour.current
+    scrollBeforeTour.current = null
+    if (top === null || window.innerWidth >= 768) return
+    // After the tour's own last scroll, and the tooltip being taken away.
+    setTimeout(() => window.scrollTo({ top, behavior: 'smooth' }), 100)
+  }, [])
+
   // Mark as client-side after hydration
   useEffect(() => {
     setIsClient(true)
@@ -262,6 +274,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
   const doStartTour = useCallback(
     (tourId: string, steps: TourStep[], manual: boolean) => {
       trackTourStarted(tourId, steps.length, manual)
+      scrollBeforeTour.current = window.scrollY
       setTourState((prevState) => {
         const stateCompletedTours = prevState.completedTours
         const localStorageCompletedTours = isClient
@@ -374,6 +387,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
 
   const endTour = useCallback(() => {
     reportEnd('finished')
+    restoreScroll()
     setTourState((prev) => {
       const currentTourId = prev.currentTourId || 'analysis'
 
@@ -397,10 +411,11 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
         currentTourId: undefined,
       }
     })
-  }, [isClient, reportEnd])
+  }, [isClient, reportEnd, restoreScroll])
 
   const skipTour = useCallback(() => {
     reportEnd('skipped')
+    restoreScroll()
     setTourState((prev) => {
       const currentTourId = prev.currentTourId || 'analysis'
 
@@ -424,7 +439,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
         currentTourId: undefined,
       }
     })
-  }, [isClient, reportEnd])
+  }, [isClient, reportEnd, restoreScroll])
 
   const isStepActive = useCallback(
     (stepId: string) => {

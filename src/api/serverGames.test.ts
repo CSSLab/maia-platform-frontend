@@ -57,6 +57,19 @@ describe('games the server holds: requests', () => {
     })
   })
 
+  it('sends the usual start as no position, so that the game is rated', async () => {
+    fetchMock.mockResolvedValue(answer(201, state()))
+    await createServerGame({
+      playerColor: 'white',
+      maiaVersion: 'maia_kdd_1500',
+      timeControl: '5+3',
+      sampleMoves: true,
+      startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      instant: false,
+    })
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).fen).toBeNull()
+  })
+
   it('names the challenge a game is, for the server to have soup D play it', async () => {
     fetchMock.mockResolvedValue(answer(201, state()))
     await createServerGame({

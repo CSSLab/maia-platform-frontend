@@ -5,6 +5,7 @@ import {
   hasResignOffer,
   isAskedForGame,
   isRatedServerGame,
+  isSetPosition,
   serverClocks,
   serverGameConfig,
   serverGamePage,
@@ -146,6 +147,21 @@ describe('a game the server holds', () => {
       practice: false,
     })
     expect(serverGameConfig(game(), config).startFen).toBeUndefined()
+  })
+
+  it("doesn't take the usual start a practice game is stored with as a position", () => {
+    // Play again starts from these settings: with the usual start as its
+    // position, the next game was left out of the ratings.
+    const practice = game({
+      practice: true,
+      fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    })
+    expect(serverGameConfig(practice, config)).toMatchObject({
+      practice: true,
+      startFen: undefined,
+    })
+    expect(serverGamePage(practice).query.startFen).toBeUndefined()
+    expect(isSetPosition(practice.fen)).toBe(false)
   })
 
   it("starts the board without Maia's move that is still to be shown", () => {

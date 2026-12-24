@@ -1,11 +1,14 @@
 /* eslint-disable @next/next/no-img-element */
 /* eslint-disable jsx-a11y/alt-text */
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { usePostGameCtas } from 'src/hooks/usePostGameCtas'
 import { PieceSymbol } from 'chess.ts'
 
 import { BaseGame, Color } from 'src/types'
 import { ResignationConfirmModal } from 'src/components'
+import { WindowSizeContext } from 'src/contexts/WindowSizeContext'
+import { GameOverBar } from './GameOverBar'
+import { BarAction, FlipAction, ThinkingTimeAction } from './BarAction'
 
 const pieceTypes: PieceSymbol[] = ['k', 'q', 'r', 'b', 'n', 'p']
 
@@ -22,6 +25,16 @@ const pieceColorMap: { [key: string]: string } = {
   br: 'black rook',
   bb: 'black bishop',
   bn: 'black knight',
+}
+
+// As the hand is told which to move: "Move a pawn".
+const pieceToMove: Record<PieceSymbol, string> = {
+  p: 'a pawn',
+  n: 'a knight',
+  b: 'a bishop',
+  r: 'a rook',
+  q: 'a queen',
+  k: 'your king',
 }
 
 interface Props {
@@ -55,6 +68,7 @@ export const HandBrainPlayControls: React.FC<Props> = ({
   simulateMaiaTime,
   setSimulateMaiaTime,
 }: Props) => {
+  const { isMobile } = useContext(WindowSizeContext)
   const [showResignConfirm, setShowResignConfirm] = useState(false)
   const postGameClick = usePostGameCtas(
     game.id,
@@ -86,11 +100,43 @@ export const HandBrainPlayControls: React.FC<Props> = ({
         ? 'Your turn'
         : 'Waiting for brain'
     : 'Waiting for opponent'
+  // The same, as a phone says it: in a sentence, on the row with the piece.
+  const prompt = !playerActive
+    ? 'Waiting for opponent'
+    : isBrain
+      ? selectedPiece
+        ? 'Your hand is moving'
+        : 'Pick a piece for your hand'
+      : selectedPiece
+        ? `Move ${pieceToMove[selectedPiece]}`
+        : 'Your brain is choosing'
 
   return (
     <div className="flex w-full flex-col">
       <div id="play-controls" className="flex h-full flex-col">
-        {gameOver ? (
+        {gameOver && isMobile ? (
+          <GameOverBar
+            onAnalyze={
+              game.id
+                ? () => {
+                    postGameClick('analyze')
+                    window.open(
+                      `/analysis/${game.id}/${isBrain ? 'brain' : 'hand'}`,
+                      '_blank',
+                    )
+                  }
+                : undefined
+            }
+            onPlayAgain={
+              playAgain
+                ? () => {
+                    postGameClick('play_again')
+                    playAgain()
+                  }
+                : undefined
+            }
+          />
+        ) : gameOver ? (
           <div className="flex flex-col gap-3 p-4">
             {game.id ? (
               <button
@@ -118,6 +164,114 @@ export const HandBrainPlayControls: React.FC<Props> = ({
               </button>
             ) : null}
           </div>
+        ) : isMobile ? (
+          // A phone: one row for the piece (the brain's six to pick from, or
+          // the one the hand was given), then the game's bar of actions, so
+          // that all of it is on screen with the board. On a short screen
+          // (`phone-short:`) the row is slimmer, and the brain's says its
+          // prompt with the buttons alone: lit to pick from, dimmed to wait.
+          <>
+            {isBrain ? (
+              <div className="flex flex-col gap-1.5 px-3 pb-2.5 pt-2 phone-short:py-1">
+                <p className="flex items-baseline justify-between gap-3 phone-short:sr-only">
+                  <span
+                    className={`truncate text-sm font-semibold ${
+                      playerActive ? 'text-white' : 'text-white/60'
+                    }`}
+                    aria-live="polite"
+                  >
+                    {prompt}
+                  </span>
+                  <span className="shrink-0 text-[11px] text-white/45">
+                    You are the brain
+                  </span>
+                </p>
+                <div className="grid grid-cols-6 gap-1.5">
+                  {pieceTypes.map((p) => {
+                    const isSelectable =
+                      movablePieceTypes.indexOf(p) !== -1 &&
+                      playerActive &&
+                      !selectedPiece
+                    const isSelected = playerActive && selectedPiece === p
+
+                    return (
+                      <button
+                        key={p}
+                        onClick={() => selectPiece(p)}
+                        disabled={!isSelectable}
+                        className={`flex h-11 touch-manipulation items-center justify-center rounded border transition-colors duration-200 phone-short:h-10 ${
+                          isSelected
+                            ? 'border-human-4 bg-human-4/30'
+                            : isSelectable
+                              ? 'border-glass-border bg-glass-strong active:bg-glass-stronger'
+                              : 'cursor-not-allowed border-transparent bg-glass opacity-40'
+                        }`}
+                      >
+                        <img
+                          src={`/assets/pieces/${pieceColorMap[color[0] + p]}.svg`}
+                          className="h-7 w-7"
+                          alt={pieceColorMap[color[0] + p]}
+                        />
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="flex h-[52px] items-center gap-3 px-3 phone-short:h-11">
+                {selectedPiece && playerActive ? (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-glass-border bg-glass-strong phone-short:h-9 phone-short:w-9">
+                    <img
+                      src={`/assets/pieces/${pieceColorMap[color[0] + selectedPiece]}.svg`}
+                      className="h-8 w-8"
+                      alt={pieceColorMap[color[0] + selectedPiece]}
+                    />
+                  </span>
+                ) : (
+                  <span className="h-10 w-10 shrink-0 rounded border border-dashed border-glass-border bg-glass phone-short:h-9 phone-short:w-9" />
+                )}
+                <div className="min-w-0">
+                  <p
+                    className={`truncate text-[15px] font-semibold leading-tight ${
+                      playerActive ? 'text-white' : 'text-white/60'
+                    }`}
+                    aria-live="polite"
+                  >
+                    {prompt}
+                  </p>
+                  <p className="text-[11px] leading-tight text-white/45">
+                    You are the hand
+                  </p>
+                </div>
+              </div>
+            )}
+            <div className="flex w-full items-stretch border-t border-glass-border">
+              <FlipAction />
+              {simulateMaiaTime !== undefined && setSimulateMaiaTime ? (
+                <ThinkingTimeAction
+                  simulateMaiaTime={simulateMaiaTime}
+                  setSimulateMaiaTime={setSimulateMaiaTime}
+                />
+              ) : null}
+              {offerDraw ? (
+                <BarAction
+                  icon="handshake"
+                  label="Draw"
+                  title="Offer a draw"
+                  onClick={offerDraw}
+                  disabled={!playerActive}
+                />
+              ) : null}
+              <BarAction
+                icon="flag"
+                label="Resign"
+                title="Resign the game"
+                tone="danger"
+                onClick={handleResignClick}
+                disabled={!resign || !playerActive}
+              />
+            </div>
+          </>
         ) : (
           <>
             <div className="bg-transparent px-4 py-3">

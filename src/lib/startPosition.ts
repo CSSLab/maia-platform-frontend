@@ -160,3 +160,17 @@ const check = (
 
   return { ok: true, fen }
 }
+
+const STANDARD_START =
+  'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+
+/**
+ * `fen` if it sets a position of its own, and '' for none or for the usual
+ * start. The server stores a practice game with the usual start's FEN, and
+ * leaves any game it is sent a FEN for out of the ratings, so the usual start
+ * must never be passed on as a position.
+ */
+export const setPositionFen = (fen?: string | null) => {
+  const given = (fen ?? '').trim().replace(/\s+/g, ' ')
+  return given === STANDARD_START ? '' : given
+}

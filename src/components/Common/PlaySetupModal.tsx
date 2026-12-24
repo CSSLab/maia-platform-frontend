@@ -67,7 +67,10 @@ function OptionSelect<T>({
         return (
           <button
             key={index}
-            className={`flex-1 whitespace-nowrap px-4 py-2 text-sm font-medium transition-colors ${
+            // On a phone each is as wide as its label needs, with the spare
+            // width shared: in equal halves "Human-like" was cut off beside
+            // its label.
+            className={`flex-auto whitespace-nowrap px-2 py-2 text-sm font-medium transition-colors phone-short:py-1.5 sm:flex-1 sm:px-4 ${
               option === selected ? selectedClassName : unselectedClassName
             } ${index === 0 ? 'rounded-l-lg' : ''} ${
               index === options.length - 1 ? 'rounded-r-lg' : ''
@@ -465,9 +468,14 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
           initial={props.animateIn === false ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          // On a phone it is as tall as its settings, so that none is hidden
+          // behind a scroll, and no taller than the screen: on a short phone
+          // (or one showing its browser bars) the dialog was cut off at the
+          // top and the bottom. There (`phone-short:`) it is laid out
+          // tighter, to fit.
           className={`relative flex ${
-            compactHandBrainLayout ? 'h-[640px]' : 'h-[600px]'
-          } w-[500px] max-w-[90vw] flex-col overflow-hidden rounded-lg border border-glass-border bg-glass backdrop-blur-md ${
+            compactHandBrainLayout ? 'sm:h-[640px]' : 'sm:h-[600px]'
+          } max-h-[calc(100dvh-1rem)] w-[500px] max-w-[90vw] flex-col overflow-hidden rounded-lg border border-glass-border bg-glass backdrop-blur-md ${
             interactive ? '' : 'pointer-events-none'
           }`}
         >
@@ -481,7 +489,11 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
             }}
           />
           <button
-            className="absolute right-4 top-4 z-10 text-secondary transition-colors hover:text-primary"
+            className={`absolute right-4 top-4 z-10 text-secondary transition-colors hover:text-primary ${
+              compactHandBrainLayout
+                ? 'phone-short:top-2'
+                : 'phone-short:top-2.5'
+            }`}
             title="Close"
             onClick={dismissModal}
           >
@@ -491,20 +503,28 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
           {/* Header */}
           <div
             className={`border-b border-glass-border ${
-              compactHandBrainLayout ? 'px-4 py-3' : 'p-4'
-            }`}
+              compactHandBrainLayout ? 'phone-short:py-2' : 'phone-short:py-2.5'
+            } ${compactHandBrainLayout ? 'px-4 py-3' : 'p-4'}`}
           >
             <h2 className="text-xl font-bold text-primary">{modalTitle}</h2>
-            <p className="text-xs text-secondary">{modalSubtitle}</p>
+            <p className="text-xs text-secondary phone-short:hidden">
+              {modalSubtitle}
+            </p>
           </div>
 
           {/* Settings Section */}
           <div
-            className={`flex-1 overflow-y-auto ${
+            className={`min-h-0 flex-1 overflow-y-auto phone-short:p-3 ${
               compactHandBrainLayout ? 'p-3' : 'p-4'
             }`}
           >
-            <div className="space-y-4">
+            <div
+              className={`space-y-4 ${
+                compactHandBrainLayout
+                  ? 'phone-short:space-y-2'
+                  : 'phone-short:space-y-2.5'
+              }`}
+            >
               {openServerGame && (
                 <div className="flex items-center justify-between gap-3 rounded-md border border-human-4/50 bg-human-4/10 px-3 py-2">
                   <div className="min-w-0">
@@ -553,8 +573,14 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
                       </div>
                     </div>
                     <p className="mt-0.5 text-xxs leading-tight text-secondary">
-                      Hand makes the move; Brain chooses which piece type must
-                      be moved.
+                      <span className="phone-short:hidden">
+                        Hand makes the move; Brain chooses which piece type must
+                        be moved.
+                      </span>
+                      {/* On one line, where there is no room for two. */}
+                      <span className="hidden phone-short:inline">
+                        Hand moves the pieces; Brain picks which type to move.
+                      </span>
                     </p>
                   </div>
                   <div>
@@ -568,7 +594,7 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
                       <select
                         id="partner-select"
                         value={maiaPartnerVersion}
-                        className="edge-dark-select w-full min-w-0 rounded border border-glass-border bg-glass px-3 py-2 text-sm text-white/90 focus:outline-none"
+                        className="edge-dark-select w-full min-w-0 rounded border border-glass-border bg-glass px-3 py-2 text-sm text-white/90 focus:outline-none phone-short:py-1.5"
                         onChange={(e) => setMaiaPartnerVersion(e.target.value)}
                       >
                         {maiaOptions.map((maia) => (
@@ -578,7 +604,7 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
                         ))}
                       </select>
                     </div>
-                    <p className="mt-0.5 text-xxs leading-tight text-secondary">
+                    <p className="mt-0.5 text-xxs leading-tight text-secondary phone-short:hidden">
                       {isBrain
                         ? `${maiaPartnerVersion.replace('maia_kdd_', 'Maia-3 ')} is your Hand and will make the move on the board.`
                         : `${maiaPartnerVersion.replace('maia_kdd_', 'Maia-3 ')} is your Brain and will choose which piece type must be moved.`}
@@ -598,7 +624,7 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
                   <select
                     id="opponent-select"
                     value={maiaVersion}
-                    className="edge-dark-select w-full min-w-0 rounded border border-glass-border bg-glass px-3 py-2 text-sm text-white/90 focus:outline-none"
+                    className="edge-dark-select w-full min-w-0 rounded border border-glass-border bg-glass px-3 py-2 text-sm text-white/90 focus:outline-none phone-short:py-1.5"
                     onChange={(e) => setMaiaVersion(e.target.value)}
                   >
                     {maiaOptions.map((maia) => (
@@ -614,7 +640,7 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
                 {/* On phones the label sits above the buttons, which share
                     the row's width, so that "Unlimited" fits. */}
                 <div
-                  className={`flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between ${
+                  className={`flex flex-col gap-2 phone-short:mb-1.5 phone-short:gap-1 sm:flex-row sm:items-center sm:justify-between ${
                     compactHandBrainLayout ? 'mb-2' : 'mb-3'
                   }`}
                 >
@@ -639,15 +665,17 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
                 </div>
 
                 <div
-                  className={
+                  className={`phone-short:space-y-1.5 ${
                     compactHandBrainLayout ? 'space-y-2.5' : 'space-y-3'
-                  }
+                  }`}
                 >
                   <div>
                     <div
                       className={`flex items-center justify-between ${
-                        compactHandBrainLayout ? 'mb-1' : 'mb-2'
-                      }`}
+                        compactHandBrainLayout
+                          ? 'phone-short:mb-0'
+                          : 'phone-short:mb-0.5'
+                      } ${compactHandBrainLayout ? 'mb-1' : 'mb-2'}`}
                     >
                       <label
                         htmlFor="time-minutes-slider"
@@ -683,8 +711,10 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
                   <div>
                     <div
                       className={`flex items-center justify-between ${
-                        compactHandBrainLayout ? 'mb-1' : 'mb-2'
-                      }`}
+                        compactHandBrainLayout
+                          ? 'phone-short:mb-0'
+                          : 'phone-short:mb-0.5'
+                      } ${compactHandBrainLayout ? 'mb-1' : 'mb-2'}`}
                     >
                       <label
                         htmlFor="increment-seconds-slider"
@@ -720,7 +750,8 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
               </div>
 
               <div>
-                <div className="flex flex-col gap-2 sm:grid sm:grid-cols-[auto,1fr] sm:items-center sm:gap-3">
+                {/* One row on a phone too: the two choices are short. */}
+                <div className="grid grid-cols-[auto,1fr] items-center gap-3">
                   <label
                     htmlFor="maia-timing-select"
                     className="whitespace-nowrap text-sm font-medium text-primary"
@@ -824,12 +855,12 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
 
           {/* Color Selection Section */}
           <div
-            className={`border-t border-glass-border ${
+            className={`border-t border-glass-border phone-short:p-2.5 ${
               compactHandBrainLayout ? 'p-3' : 'p-4'
             }`}
           >
             <p
-              className={`text-center text-sm font-medium text-primary ${
+              className={`text-center text-sm font-medium text-primary phone-short:mb-1.5 ${
                 compactHandBrainLayout ? 'mb-2' : 'mb-3'
               }`}
             >
@@ -847,6 +878,10 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
                 title="Play as black"
                 disabled={colorSelectionLocked && forcedPlayerColor !== 'black'}
                 className={`flex h-16 w-16 items-center justify-center rounded border border-glass-border transition-colors ${
+                  compactHandBrainLayout
+                    ? 'phone-short:h-12 phone-short:w-12'
+                    : 'phone-short:h-14 phone-short:w-14'
+                } ${
                   colorSelectionLocked && forcedPlayerColor !== 'black'
                     ? 'cursor-not-allowed bg-glass/40 opacity-40'
                     : 'cursor-pointer bg-glass hover:bg-glass-stronger'
@@ -865,6 +900,10 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
                 title="Play as random color"
                 disabled={colorSelectionLocked}
                 className={`flex h-20 w-20 items-center justify-center rounded border border-glass-border transition-colors ${
+                  compactHandBrainLayout
+                    ? 'phone-short:h-14 phone-short:w-14'
+                    : 'phone-short:h-16 phone-short:w-16'
+                } ${
                   colorSelectionLocked
                     ? 'cursor-not-allowed bg-glass/40 opacity-40'
                     : 'cursor-pointer bg-glass hover:bg-glass-stronger'
@@ -883,6 +922,10 @@ export const PlaySetupModal: React.FC<PlaySetupModalProps> = (
                 title="Play as white"
                 disabled={colorSelectionLocked && forcedPlayerColor !== 'white'}
                 className={`flex h-16 w-16 items-center justify-center rounded border border-glass-border transition-colors ${
+                  compactHandBrainLayout
+                    ? 'phone-short:h-12 phone-short:w-12'
+                    : 'phone-short:h-14 phone-short:w-14'
+                } ${
                   colorSelectionLocked && forcedPlayerColor !== 'white'
                     ? 'cursor-not-allowed bg-glass/40 opacity-40'
                     : 'cursor-pointer bg-glass hover:bg-glass-stronger'

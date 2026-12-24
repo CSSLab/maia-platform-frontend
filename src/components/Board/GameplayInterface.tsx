@@ -8,21 +8,32 @@ import {
   MovesContainer,
   BoardController,
 } from 'src/components'
+import { PlayerBar } from 'src/components/Board/PlayerBar'
+import { MoveStrip } from 'src/components/Board/MoveStrip'
 import { useUnload } from 'src/hooks/useUnload'
 import { trackLeaveGamePromptAnswered } from 'src/lib/analytics'
 import { LEAVE_GAME_ABORT, leaveGameDestination } from 'src/lib/leaveGame'
 import { useRouter } from 'next/router'
 import type { DrawShape } from 'chessground/draw'
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   AuthContext,
   WindowSizeContext,
   TreeControllerContext,
 } from 'src/contexts'
 import { PlayControllerContext } from 'src/contexts/PlayControllerContext'
+import { CompactPlayContext } from 'src/contexts/CompactPlayContext'
 import { formatPgnDate, pgnPlayerName } from 'src/lib/pgn'
 import { pgnTimeControl } from 'src/lib/timeControl'
 import { describeTermination } from 'src/lib/resignation'
+import { isSetPosition } from 'src/lib/serverGames'
 
 const LEAVE_GAME_QUESTION =
   'You have a game in progress. Leave it? (Its clock keeps running; you can come back to it from Play.)'
@@ -417,94 +428,110 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
     </>
   )
 
+  const timed = timeControl != 'unlimited'
+
+  // Whether a phone's screen has room for the full-size player rows with the
+  // rest of the game on screen (header, board, moves, actions: the board's
+  // width and 258px, and in Hand and Brain the row that picks a piece). It
+  // goes by the shortest the screen has been at this width, so that a
+  // browser's toolbar sliding away as the page scrolls doesn't resize the
+  // rows under the player's thumb.
+  const shortest = useRef({ width: 0, height: 0 })
+  if (shortest.current.width !== width) {
+    shortest.current = { width, height }
+  } else if (height < shortest.current.height) {
+    shortest.current.height = height
+  }
+  const boardWidth = Math.min(width, 768)
+  const compactRows =
+    shortest.current.height <
+    boardWidth + 258 + (playType === 'handAndBrain' ? 88 : 0)
+  // And whether, once the game is over, it has room for the result on a band
+  // of its own over the two buttons (94px more than the actions they
+  // replace). Most phones don't while their browser's bars are showing: the
+  // result and the buttons then share a row.
+  const compactResult =
+    shortest.current.height < boardWidth + 352 - (compactRows ? 32 : 0)
+  // Said under the actions when the game is not the usual kind.
+  const gameKind = practice
+    ? 'Practice game'
+    : isSetPosition(gameTree.getRoot().fen)
+      ? 'From a set position'
+      : undefined
+
+  // A phone's page, top to bottom: the opponent, the board, the player, the
+  // moves, then a bar of actions (after the game: its result and what to do
+  // next). The rows are edge to edge and slim, so that all of it is on screen
+  // with the board.
   const mobileLayout = (
-    <>
-      <div className="flex h-full flex-1 flex-col justify-center gap-1">
-        <div className="mt-2 flex h-full flex-col items-start justify-start gap-2">
-          <div className="flex h-auto w-full flex-col gap-1">
-            {timeControl != 'unlimited' ? (
-              <GameClock
-                player={orientation == 'white' ? 'black' : 'white'}
-                reversed={false}
-              />
-            ) : null}
-          </div>
-          <div
-            id="play-page"
-            className="relative mx-auto flex aspect-square w-full max-w-3xl"
-          >
-            <GameBoard
-              key={game.id}
-              game={game}
-              availableMoves={availableMovesMapped}
-              onPlayerMakeMove={onPlayerMakeMove}
-              onSetPremove={([from, to]) => setPremove(from, to)}
-              onUnsetPremove={clearPremove}
-              shapes={props.boardShapes}
-              currentNode={currentNode}
-              orientation={orientation}
-              movableColor={player}
-              premovesEnabled={
-                premovesEnabled && !game.termination && !playerActive
-              }
-              premoveResetKey={premoveResetKey}
-            />
-            {promotionFromTo ? (
-              <PromotionOverlay
-                player={player}
-                file={promotionFromTo[1].slice(0)}
-                onPlayerSelectPromotion={onPlayerSelectPromotion}
-              />
-            ) : null}
-          </div>
-          <div className="flex h-auto w-full flex-col gap-1">
-            {timeControl != 'unlimited' ? (
-              <GameClock player={orientation} reversed={true} />
-            ) : null}
-            <div className="w-full">
-              <div className="flex flex-col overflow-hidden rounded-lg border border-glass-border bg-glass backdrop-blur-md">
-                <div className="border-b border-glass-border">
-                  <MovesContainer
-                    game={game}
-                    termination={game.termination}
-                    terminationNote={resultNote}
-                    embedded
-                  />
-                </div>
-                <div className="border-b border-glass-border">
-                  <BoardController
-                    orientation={orientation}
-                    setOrientation={setOrientation}
-                    currentNode={currentNode}
-                    plyCount={plyCount}
-                    goToNode={goToNode}
-                    goToNextNode={goToNextNode}
-                    goToPreviousNode={goToPreviousNode}
-                    goToRootNode={goToRootNode}
-                    gameTree={gameTree}
-                    embedded
-                  />
-                </div>
-                <div className="px-4 py-3">{props.children}</div>
-              </div>
-            </div>
-            <StatsDisplay stats={stats} hideSession={true} isGame={true} />
-            <div className="px-2">
-              <ExportGame
-                game={game}
-                gameTree={gameTree}
-                currentNode={currentNode}
-                whitePlayer={whitePlayer}
-                blackPlayer={blackPlayer}
-                event={`Play vs. ${maiaTitle}`}
-                type="play"
-                {...pgnDetails}
-              />
-            </div>
-          </div>
-        </div>
+    <div className="mx-auto flex w-full max-w-3xl flex-col">
+      <PlayerBar
+        color={orientation == 'white' ? 'black' : 'white'}
+        timed={timed}
+        compact={compactRows}
+      />
+      <div id="play-page" className="relative flex aspect-square w-full">
+        <GameBoard
+          key={game.id}
+          game={game}
+          availableMoves={availableMovesMapped}
+          onPlayerMakeMove={onPlayerMakeMove}
+          onSetPremove={([from, to]) => setPremove(from, to)}
+          onUnsetPremove={clearPremove}
+          shapes={props.boardShapes}
+          currentNode={currentNode}
+          orientation={orientation}
+          movableColor={player}
+          premovesEnabled={
+            premovesEnabled && !game.termination && !playerActive
+          }
+          premoveResetKey={premoveResetKey}
+        />
+        {promotionFromTo ? (
+          <PromotionOverlay
+            player={player}
+            file={promotionFromTo[1].slice(0)}
+            onPlayerSelectPromotion={onPlayerSelectPromotion}
+          />
+        ) : null}
       </div>
-    </>
+      <PlayerBar color={orientation} timed={timed} compact={compactRows} />
+      <div className="border-y border-glass-border bg-glass backdrop-blur-md">
+        <MoveStrip
+          placeholder={
+            game.termination
+              ? 'No moves were played.'
+              : player === 'white'
+                ? 'You play white. Your move.'
+                : `You play black. ${maiaTitle} moves first.`
+          }
+        />
+        <div className="border-t border-glass-border">
+          <CompactPlayContext.Provider value={compactResult}>
+            {props.children}
+          </CompactPlayContext.Provider>
+        </div>
+        {gameKind && !game.termination ? (
+          <p className="flex justify-between gap-3 border-t border-glass-border px-3 py-2 text-xs text-white/45">
+            <span>{gameKind}</span>
+            <span>Unrated</span>
+          </p>
+        ) : null}
+      </div>
+      {/* The position and the game as text, folded away under a finished
+          game: there is nothing to do with them during one. */}
+      {game.termination ? (
+        <details className="group border-b border-glass-border">
+          <summary className="flex h-11 cursor-pointer list-none items-center justify-between px-3 text-sm text-white/60 [&::-webkit-details-marker]:hidden">
+            Copy FEN or PGN
+            <span className="material-symbols-outlined !text-lg transition-transform group-open:rotate-180">
+              expand_more
+            </span>
+          </summary>
+          <div className="px-3 pb-3">{exportGame}</div>
+        </details>
+      ) : null}
+    </div>
   )
 
   const layouts = isMobile ? mobileLayout : desktopLayout
