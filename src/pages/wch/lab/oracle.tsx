@@ -822,7 +822,7 @@ function OraclePageGame() {
           active={toMove === 'white'}
           thinking={thinking ?? 0}
         />
-        <div className="w-[70px] shrink-0 text-center text-[10px] leading-3">
+        <div className="w-[62px] shrink-0 text-center text-[10px] leading-3 tracking-tight">
           <p className="font-semibold text-white/80">World Championship</p>
           <p className="mt-0.5 text-white/45">
             {demo
@@ -1142,7 +1142,7 @@ const GamePicker: React.FC<{
           onClick={() => onPick(r.id)}
           aria-current={on ? 'page' : undefined}
           title={`${r.name}${r.ongoing ? ' (live)' : ''}`}
-          className={`relative flex h-6 min-w-6 items-center justify-center rounded px-1.5 text-xs tabular-nums transition ${
+          className={`relative flex h-8 min-w-8 items-center justify-center rounded px-1.5 text-xs tabular-nums transition md:h-6 md:min-w-6 ${
             on
               ? 'bg-white font-semibold text-black'
               : 'bg-white/[0.06] text-white/70 hover:bg-white/[0.12] hover:text-white'
@@ -1529,7 +1529,12 @@ const HumanBar: React.FC<{
     )
   const seg = (v: number, cls: string, label: string) => (
     <div
-      className={`flex items-center justify-center overflow-hidden text-[13px] font-bold tabular-nums transition-all duration-500 ${cls}`}
+      // Three digits are set smaller: "100" is wider than the phone's bar.
+      className={`flex items-center justify-center overflow-hidden font-bold tabular-nums transition-all duration-500 ${
+        Math.round(v * 100) >= 100
+          ? 'text-[10px] tracking-tighter'
+          : 'text-[13px]'
+      } ${cls}`}
       style={{ height: `${v * 100}%` }}
       title={label}
     >
@@ -3497,7 +3502,7 @@ const PlayerHalf: React.FC<{
   const p = FIDE[id]
   return (
     <div
-      className={`flex min-w-0 flex-1 items-center gap-2 ${
+      className={`flex min-w-0 flex-1 items-center gap-1.5 ${
         alignRight ? 'flex-row-reverse text-right' : ''
       }`}
     >
@@ -3507,7 +3512,7 @@ const PlayerHalf: React.FC<{
         alt={p.name}
         width={34}
         height={34}
-        className="h-[34px] w-[34px] shrink-0 rounded-full bg-white/10 object-cover"
+        className="h-[30px] w-[30px] shrink-0 rounded-full bg-white/10 object-cover"
       />
       <div className="min-w-0 flex-1">
         <p

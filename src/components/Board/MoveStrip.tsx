@@ -33,6 +33,11 @@ interface Props {
   placeholder?: string
   /** Leads the row with a button that turns the board around. */
   flip?: boolean
+  /**
+   * The position the row begins at: the moves up to it are left out, and
+   * stepping back stops there (a drill's opening, which is given).
+   */
+  from?: GameNode | null
 }
 
 /**
@@ -41,7 +46,11 @@ interface Props {
  * them. Looking at an earlier position, a third button goes back to the
  * latest one.
  */
-export const MoveStrip: React.FC<Props> = ({ placeholder, flip }: Props) => {
+export const MoveStrip: React.FC<Props> = ({
+  placeholder,
+  flip,
+  from,
+}: Props) => {
   const {
     gameTree,
     currentNode,
@@ -57,9 +66,12 @@ export const MoveStrip: React.FC<Props> = ({ placeholder, flip }: Props) => {
   // currentNode: the tree is changed in place, so a new move shows as a new
   // current node rather than a new tree.
   const moves = useMemo(
-    () => gameTree?.getMainLine().slice(1) ?? [],
+    () => {
+      const line = gameTree?.getMainLine().slice(1) ?? []
+      return from ? line.slice(line.indexOf(from) + 1) : line
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gameTree, currentNode],
+    [gameTree, currentNode, from],
   )
   const last = moves[moves.length - 1] as GameNode | undefined
   const behind = !!last && currentNode !== last
@@ -108,7 +120,7 @@ export const MoveStrip: React.FC<Props> = ({ placeholder, flip }: Props) => {
       <button
         aria-label="Previous move"
         onClick={goToPreviousNode}
-        disabled={!currentNode?.parent}
+        disabled={!currentNode?.parent || currentNode === from}
         className={stepButton}
       >
         <Chevron direction="left" />

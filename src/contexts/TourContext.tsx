@@ -55,6 +55,19 @@ export const tourTarget = (id: string): HTMLElement | null => {
 const canShow = (step: TourStep) =>
   step.placement === 'center' || tourTarget(step.targetId) !== null
 
+/** The tours this browser has been through, as kept between visits. */
+const storedTours = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem('maia-completed-tours') || '[]')
+  } catch {
+    return []
+  }
+}
+
+/** How long a page has to draw what its tour begins with. */
+const START_WAIT_MS = 20_000
+const START_POLL_MS = 500
+
 /** A tour's steps as a phone shows them. */
 const forPhone = (steps: TourStep[]): TourStep[] =>
   steps.flatMap((step) =>
@@ -151,6 +164,8 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
   // next visit: its last step was not reached. The page arrived at may have
   // begun a tour of its own by then, which stays.
   const route = useRouter()?.pathname
+  const routeNow = useRef(route)
+  routeNow.current = route
   const tourPage = useRef<{ id?: string; route?: string } | null>(null)
   useEffect(() => {
     const id = tourState.currentTourId
@@ -183,9 +198,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
   // Load completed tours from localStorage after hydration
   useEffect(() => {
     if (isClient) {
-      const completedTours = JSON.parse(
-        localStorage.getItem('maia-completed-tours') || '[]',
-      )
+      const completedTours = storedTours()
 
       setTourState((prev) => ({
         ...prev,
@@ -369,91 +382,79 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
       if (first < 0) return
       trackTourStarted(tourId, steps.length, manual)
       scrollBeforeTour.current = window.scrollY
-      setTourState((prevState) => {
-        const stateCompletedTours = prevState.completedTours
-        const localStorageCompletedTours = isClient
-          ? JSON.parse(localStorage.getItem('maia-completed-tours') || '[]')
-          : []
-
-        const allCompletedTours = [
-          ...new Set([...stateCompletedTours, ...localStorageCompletedTours]),
-        ]
-
-        return {
-          isActive: true,
-          currentStep: first,
-          steps,
-          completedTours: allCompletedTours,
-          currentTourId: tourId,
-          ready: prevState.ready,
-          phone,
-        }
-      })
+      // Running from now, for a second ask before the state is drawn.
+      tourNow.current = {
+        ...tourNow.current,
+        isActive: true,
+        currentTourId: tourId,
+        currentStep: first,
+        steps,
+      }
+      setTourState((prevState) => ({
+        isActive: true,
+        currentStep: first,
+        steps,
+        completedTours: [
+          ...new Set([...prevState.completedTours, ...storedTours()]),
+        ],
+        currentTourId: tourId,
+        ready: prevState.ready,
+        phone,
+      }))
     },
-    [isClient],
+    [],
   )
 
+  // A page's own start, asked for as the page mounts, waits here for the
+  // page to draw what the tour begins with.
+  const waiting = useRef<ReturnType<typeof setInterval> | null>(null)
+  const stopWaiting = useCallback(() => {
+    if (waiting.current) clearInterval(waiting.current)
+    waiting.current = null
+  }, [])
+  useEffect(() => stopWaiting, [stopWaiting])
+
+  /**
+   * Starts a tour. A page's own start (not forced) is for a tour not yet
+   * seen, and may be asked for at any time from the page's first effect on:
+   * before this provider's own effects have run, and before the page has
+   * drawn its content, which is waited for while the page stays open. Asked
+   * for only once this provider was `ready`, as the play page and the drill
+   * setup did not, a start was dropped on every direct load of the page.
+   */
   const startTour = useCallback(
     (tourId: string, steps: TourStep[], forceRestart = false) => {
-      // For force restart (manual starts), only check if client is ready
-      // For automatic starts, check if tours are ready
-      if (!isClient || (!forceRestart && !tourState.ready)) {
+      if (typeof window === 'undefined') return
+      stopWaiting()
+      if (forceRestart) {
+        doStartTour(tourId, steps, true)
         return
       }
 
-      // Check if tour is already completed (for non-forced starts)
-      if (!forceRestart) {
-        const stateCompletedTours = tourState.completedTours
-        const localStorageCompletedTours = isClient
-          ? JSON.parse(localStorage.getItem('maia-completed-tours') || '[]')
-          : []
-        const allCompletedTours = [
-          ...new Set([...stateCompletedTours, ...localStorageCompletedTours]),
-        ]
-
-        if (allCompletedTours.includes(tourId)) {
-          return
+      // True once there is nothing left to wait for.
+      const begin = () => {
+        const { completedTours, isActive, currentTourId } = tourNow.current
+        if (completedTours.includes(tourId) || storedTours().includes(tourId)) {
+          return true
         }
-
-        // Check if tour is already active
-        if (tourState.isActive && tourState.currentTourId === tourId) {
-          return
+        if (isActive && currentTourId === tourId) return true
+        if (steps.length > 0 && !document.getElementById(steps[0].targetId)) {
+          return false
         }
+        doStartTour(tourId, steps, false)
+        return true
       }
+      if (begin()) return
 
-      // For automatic starts, check if target elements exist
-      if (!forceRestart && steps.length > 0) {
-        const firstTargetId = steps[0].targetId
-        const targetElement = document.getElementById(firstTargetId)
-        if (!targetElement) {
-          // Retry with multiple attempts to handle loading states
-          let attempts = 0
-          const maxAttempts = 5
-          const retryInterval = setInterval(() => {
-            attempts++
-            const retryElement = document.getElementById(firstTargetId)
-            if (retryElement) {
-              clearInterval(retryInterval)
-              doStartTour(tourId, steps, forceRestart)
-            } else if (attempts >= maxAttempts) {
-              clearInterval(retryInterval)
-            }
-          }, 1000)
-          return
+      const from = routeNow.current
+      const until = Date.now() + START_WAIT_MS
+      waiting.current = setInterval(() => {
+        if (routeNow.current !== from || Date.now() > until || begin()) {
+          stopWaiting()
         }
-      }
-
-      // Start the tour immediately
-      doStartTour(tourId, steps, forceRestart)
+      }, START_POLL_MS)
     },
-    [
-      isClient,
-      tourState.ready,
-      tourState.completedTours,
-      tourState.isActive,
-      tourState.currentTourId,
-      doStartTour,
-    ],
+    [doStartTour, stopWaiting],
   )
 
   const nextStep = useCallback(() => {

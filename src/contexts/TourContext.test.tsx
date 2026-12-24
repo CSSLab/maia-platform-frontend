@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { useEffect, useRef } from 'react'
 import { trackTourEnded, trackTourStarted } from 'src/lib/analytics'
 import { TourProvider, useTour } from './TourContext'
 import type { TourContextType, TourStep } from './TourContext'
@@ -108,6 +109,130 @@ describe('tour events', () => {
     const tour = setup([])
     act(() => tour.current!.startTour('play', steps, true))
     expect(tour.current!.tourState.isActive).toBe(false)
+    expect(trackTourStarted).not.toHaveBeenCalled()
+  })
+})
+
+describe("a page's own start", () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    window.localStorage.clear()
+    width(1280)
+    route.pathname = '/puzzles'
+  })
+  afterEach(() => {
+    jest.useRealTimers()
+    document.getElementById('late')?.remove()
+  })
+
+  const late: TourStep[] = [
+    { id: 'late', title: 'Late', description: 'late', targetId: 'late' },
+  ]
+  const draw = () => {
+    const element = document.createElement('div')
+    element.id = 'late'
+    document.body.appendChild(element)
+  }
+
+  // A page asks once, in its first effect, which runs before the provider's
+  // own.
+  const Page = ({ tourSteps = steps }: { tourSteps?: TourStep[] }) => {
+    const { startTour, tourState } = useTour()
+    const asked = useRef(false)
+    useEffect(() => {
+      if (asked.current) return
+      asked.current = true
+      startTour('play', tourSteps, false)
+    }, [startTour, tourSteps])
+    return <div id="a" data-active={tourState.isActive} data-testid="page" />
+  }
+  const active = () => screen.getByTestId('page').dataset.active === 'true'
+
+  it('is taken as the page mounts, before the provider is ready', () => {
+    render(
+      <TourProvider>
+        <Page />
+      </TourProvider>,
+    )
+    expect(active()).toBe(true)
+    expect(trackTourStarted).toHaveBeenCalledTimes(1)
+  })
+
+  it('is taken once, asked for twice (as a strict-mode mount does)', () => {
+    const tour = setup()
+    act(() => {
+      tour.current!.startTour('play', steps, false)
+      tour.current!.startTour('play', steps, false)
+    })
+    expect(tour.current!.tourState.isActive).toBe(true)
+    expect(trackTourStarted).toHaveBeenCalledTimes(1)
+  })
+
+  it('is not taken for a tour already seen', () => {
+    window.localStorage.setItem('maia-completed-tours', '["play"]')
+    render(
+      <TourProvider>
+        <Page />
+      </TourProvider>,
+    )
+    expect(active()).toBe(false)
+    expect(trackTourStarted).not.toHaveBeenCalled()
+  })
+
+  it('waits for the page to draw what the tour begins with', () => {
+    jest.useFakeTimers()
+    render(
+      <TourProvider>
+        <Page tourSteps={late} />
+      </TourProvider>,
+    )
+    act(() => {
+      jest.advanceTimersByTime(3000)
+    })
+    expect(active()).toBe(false)
+    draw()
+    act(() => {
+      jest.advanceTimersByTime(600)
+    })
+    expect(active()).toBe(true)
+    expect(trackTourStarted).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops waiting when the page is left, or takes too long', () => {
+    jest.useFakeTimers()
+    const view = render(
+      <TourProvider>
+        <Page tourSteps={late} />
+      </TourProvider>,
+    )
+    route.pathname = '/play/maia'
+    view.rerender(
+      <TourProvider>
+        <Page tourSteps={late} />
+      </TourProvider>,
+    )
+    draw()
+    act(() => {
+      jest.advanceTimersByTime(2000)
+    })
+    expect(active()).toBe(false)
+    view.unmount()
+    document.getElementById('late')?.remove()
+
+    route.pathname = '/puzzles'
+    render(
+      <TourProvider>
+        <Page tourSteps={late} />
+      </TourProvider>,
+    )
+    act(() => {
+      jest.advanceTimersByTime(21_000)
+    })
+    draw()
+    act(() => {
+      jest.advanceTimersByTime(2000)
+    })
+    expect(active()).toBe(false)
     expect(trackTourStarted).not.toHaveBeenCalled()
   })
 })

@@ -143,7 +143,7 @@ export const BoardController: React.FC<Props & { embedded?: boolean }> = ({
         aria-label="Flip board"
         title="Flip board"
         disabled={disableFlip}
-        className="flex h-7 flex-1 items-center justify-center rounded-sm bg-glass transition duration-200 hover:bg-glass-stronger disabled:bg-black/5"
+        className="flex h-10 flex-1 items-center justify-center rounded-sm bg-glass text-lg transition duration-200 hover:bg-glass-stronger disabled:bg-black/5 md:h-7 md:text-base"
       >
         {FlipIcon}
       </button>
@@ -151,7 +151,7 @@ export const BoardController: React.FC<Props & { embedded?: boolean }> = ({
         onClick={disableNavigation ? undefined : getFirst}
         aria-label="First move"
         disabled={!hasPrevious || disablePrevious || disableNavigation}
-        className="flex h-7 flex-1 items-center justify-center rounded-sm bg-glass transition duration-200 hover:bg-glass-stronger disabled:bg-black/5"
+        className="flex h-10 flex-1 items-center justify-center rounded-sm bg-glass text-lg transition duration-200 hover:bg-glass-stronger disabled:bg-black/5 md:h-7 md:text-base"
       >
         &#8249;&#8249;&#8249;
       </button>
@@ -159,7 +159,7 @@ export const BoardController: React.FC<Props & { embedded?: boolean }> = ({
         onClick={disableNavigation ? undefined : getPrevious}
         aria-label="Previous move"
         disabled={!hasPrevious || disablePrevious || disableNavigation}
-        className="flex h-7 flex-1 items-center justify-center rounded-sm bg-glass transition duration-200 hover:bg-glass-stronger disabled:bg-black/5"
+        className="flex h-10 flex-1 items-center justify-center rounded-sm bg-glass text-lg transition duration-200 hover:bg-glass-stronger disabled:bg-black/5 md:h-7 md:text-base"
       >
         &#8249;
       </button>
@@ -167,7 +167,7 @@ export const BoardController: React.FC<Props & { embedded?: boolean }> = ({
         onClick={disableNavigation ? undefined : getNext}
         aria-label="Next move"
         disabled={!hasNext || disableNavigation}
-        className="flex h-7 flex-1 items-center justify-center rounded-sm bg-glass transition duration-200 hover:bg-glass-stronger disabled:bg-black/5"
+        className="flex h-10 flex-1 items-center justify-center rounded-sm bg-glass text-lg transition duration-200 hover:bg-glass-stronger disabled:bg-black/5 md:h-7 md:text-base"
       >
         &#8250;
       </button>
@@ -175,7 +175,7 @@ export const BoardController: React.FC<Props & { embedded?: boolean }> = ({
         onClick={disableNavigation ? undefined : getLast}
         aria-label="Last move"
         disabled={!hasNext || disableNavigation}
-        className="flex h-7 flex-1 items-center justify-center rounded-sm bg-glass transition duration-200 hover:bg-glass-stronger disabled:bg-black/5"
+        className="flex h-10 flex-1 items-center justify-center rounded-sm bg-glass text-lg transition duration-200 hover:bg-glass-stronger disabled:bg-black/5 md:h-7 md:text-base"
       >
         &#8250;&#8250;&#8250;
       </button>

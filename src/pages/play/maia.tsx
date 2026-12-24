@@ -379,13 +379,6 @@ const PlayMaiaPage: NextPage = () => {
     ],
   )
 
-  useEffect(() => {
-    if (!initialTourCheck) {
-      setInitialTourCheck(true)
-      startTour(tourConfigs.play.id, tourConfigs.play.steps, false)
-    }
-  }, [initialTourCheck, startTour])
-
   // The game is shown from the moment it is asked for, its board at the
   // starting position, and takes moves once the server has answered with the
   // game. A new game (Play again) starts with a new PlayMaia.
