@@ -3,10 +3,24 @@ import { PlayerStats } from 'src/types'
 import { parseRatingCertainty } from 'src/lib/ratingUtils'
 import { parseTimeMs } from 'src/lib/relativeTime'
 
+/**
+ * A player's stats couldn't be loaded. `status`: the HTTP status of the reply
+ * (404 for a name with no Maia account).
+ */
+export class PlayerStatsError extends Error {
+  constructor(readonly status: number) {
+    super(`auth/get_player_stats: HTTP ${status}`)
+    this.name = 'PlayerStatsError'
+  }
+}
+
 export const fetchPlayerStats = async (name?: string): Promise<PlayerStats> => {
   const res = await fetch(
     buildUrl(`auth/get_player_stats${name ? `/${name}` : ''}`),
   )
+  // An error page (a 429 from the site's host, a 5xx) isn't JSON: reading it
+  // as JSON failed as "The string did not match the expected pattern."
+  if (!res.ok) throw new PlayerStatsError(res.status)
   const data = await res.json()
   return {
     regularRating: data.play_elo as number,

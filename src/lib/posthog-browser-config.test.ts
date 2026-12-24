@@ -52,6 +52,32 @@ describe('dropUnwantedEvents', () => {
     expect(dropUnwantedEvents(stayed)).toBeNull()
   })
 
+  it('drops a request the site cancelled itself', () => {
+    const siteFrame =
+      'https://www.maiachess.com/_next/static/chunks/pages/index.js'
+    for (const value of [
+      'AbortError: signal is aborted without reason',
+      'AbortError: The operation was aborted. ',
+    ]) {
+      const cancelled = exception(siteFrame)
+      ;(cancelled.properties.$exception_list as object[])[0] = {
+        type: 'DOMException',
+        value,
+        stacktrace: { frames: [{ filename: siteFrame }] },
+      }
+      expect(dropUnwantedEvents(cancelled)).toBeNull()
+    }
+  })
+
+  it('keeps an error that a cancelled request only caused', () => {
+    const failed = exception()
+    ;(failed.properties.$exception_list as object[]).push({
+      type: 'DOMException',
+      value: 'AbortError: signal is aborted without reason',
+    })
+    expect(dropUnwantedEvents(failed)).toBe(failed)
+  })
+
   it('still drops autocapture and keeps other events', () => {
     expect(
       dropUnwantedEvents({ event: '$autocapture' } as CaptureResult),

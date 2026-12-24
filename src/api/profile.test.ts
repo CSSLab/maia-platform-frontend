@@ -34,6 +34,21 @@ beforeEach(() => {
 })
 
 describe('fetchPlayerStats', () => {
+  it("fails with the reply's status when it is an error page", async () => {
+    // The site's host answers 429 with an HTML page, which isn't JSON.
+    fetchMock.mockReturnValueOnce(
+      Promise.resolve({
+        ok: false,
+        status: 429,
+        json: () => Promise.reject(new SyntaxError('Unexpected token <')),
+      }),
+    )
+    await expect(fetchPlayerStats('alice')).rejects.toMatchObject({
+      message: 'auth/get_player_stats: HTTP 429',
+      status: 429,
+    })
+  })
+
   it('asks for the named player, or the signed-in one', async () => {
     replyWith(OLD_REPLY)
     await fetchPlayerStats('alice')

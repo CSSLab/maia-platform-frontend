@@ -5,7 +5,7 @@ import { useContext, useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 
 import { PlayerStats } from 'src/types'
-import { fetchPlayerStats } from 'src/api'
+import { fetchPlayerStats, PlayerStatsError } from 'src/api'
 import { WindowSizeContext } from 'src/contexts'
 import {
   AuthenticatedWrapper,
@@ -14,12 +14,16 @@ import {
   JoinedDate,
   Loading,
   ProfileLeaderboardBadges,
+  ProfileLoadFailure,
 } from 'src/components'
 import { useLeaderboardStatus } from 'src/hooks/useLeaderboardStatus'
 
 const ProfilePage: NextPage = () => {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
+  const [failure, setFailure] = useState<'notFound' | 'failed' | null>(null)
+  // Counts presses of "Try again", each of which loads the stats again.
+  const [attempt, setAttempt] = useState(0)
   const [name, setName] = useState('')
   const [stats, setStats] = useState<PlayerStats>({
     regularRating: 0,
@@ -70,16 +74,26 @@ const ProfilePage: NextPage = () => {
   useEffect(() => {
     const fetchStats = async (n: string) => {
       setLoading(true)
-      const playerStats = await fetchPlayerStats(n)
-      setName(n)
-      setStats(playerStats)
+      setFailure(null)
+      try {
+        const playerStats = await fetchPlayerStats(n)
+        setName(n)
+        setStats(playerStats)
+      } catch (error) {
+        console.warn('Failed to load profile stats:', error)
+        setFailure(
+          error instanceof PlayerStatsError && error.status === 404
+            ? 'notFound'
+            : 'failed',
+        )
+      }
       setLoading(false)
     }
 
     if (router.query.name) {
       fetchStats(router.query.name as string)
     }
-  }, [router.query])
+  }, [router.query, attempt])
 
   return (
     <>
@@ -98,7 +112,14 @@ const ProfilePage: NextPage = () => {
       </Head>
       <AuthenticatedWrapper>
         <Loading isLoading={loading}>
-          <Profile name={name} stats={stats} />
+          {failure ? (
+            <ProfileLoadFailure
+              notFound={failure === 'notFound'}
+              onRetry={() => setAttempt((n) => n + 1)}
+            />
+          ) : (
+            <Profile name={name} stats={stats} />
+          )}
         </Loading>
       </AuthenticatedWrapper>
     </>
