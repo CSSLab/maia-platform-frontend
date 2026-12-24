@@ -50,7 +50,7 @@ describe('MaiaDownloadPrompt', () => {
   it('blocks the page on a phone until Maia is downloaded', async () => {
     setup('no-cache', { withoutAsking: false })
     expect(screen.getByTestId('download-modal')).toBeInTheDocument()
-    expect(screen.getByText('Return Home')).toBeInTheDocument()
+    expect(screen.getByText('Return home')).toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Continue without Maia' }),
     ).not.toBeInTheDocument()
@@ -72,7 +72,7 @@ describe('MaiaDownloadPrompt', () => {
 
   it('reports leaving the prompt for the home page', () => {
     setup('downloading', { withoutAsking: false })
-    fireEvent.click(screen.getByText('Return Home'))
+    fireEvent.click(screen.getByText('Return home'))
     expect(trackDownloadPromptLeft).toHaveBeenCalledWith('/', true, 0)
   })
 

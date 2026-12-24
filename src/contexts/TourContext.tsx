@@ -10,7 +10,9 @@ import React, {
 import { trackTourEnded, trackTourStarted } from 'src/lib/analytics'
 import { whenPageCloses } from 'src/lib/posthogClient'
 import dynamic from 'next/dynamic'
+import { useRouter } from 'next/router'
 import type { Step } from 'react-joyride'
+import { PhoneTourCard } from 'src/components/Common/PhoneTourCard'
 
 // react-joyride and its popper (~30 kB gzip) load only when a tour starts.
 const Joyride = dynamic(() => import('react-joyride'), { ssr: false })
@@ -26,7 +28,48 @@ export interface TourStep {
    */
   placement?: 'top' | 'bottom' | 'left' | 'right' | 'center'
   offset?: { x: number; y: number }
+  /**
+   * The step on a phone, in the few words its card has room for. `false`
+   * leaves the step out there.
+   */
+  phone?: { title?: string; description: string } | false
 }
+
+/** Narrower than this, a tour is shown as a phone's card (PhoneTourCard). */
+const PHONE_TOUR_MAX_PX = 768
+
+/**
+ * What a step points at: the element with its id that is on screen. A page
+ * can hold the id twice, once in a layout that is hidden.
+ */
+export const tourTarget = (id: string): HTMLElement | null => {
+  for (const element of document.querySelectorAll<HTMLElement>(
+    `[id="${id}"]`,
+  )) {
+    if (element.getClientRects().length > 0) return element
+  }
+  return null
+}
+
+/** A step about the whole page, or one whose subject is on the page. */
+const canShow = (step: TourStep) =>
+  step.placement === 'center' || tourTarget(step.targetId) !== null
+
+/** A tour's steps as a phone shows them. */
+const forPhone = (steps: TourStep[]): TourStep[] =>
+  steps.flatMap((step) =>
+    step.phone === false
+      ? []
+      : step.phone
+        ? [
+            {
+              ...step,
+              title: step.phone.title ?? step.title,
+              description: step.phone.description,
+            },
+          ]
+        : [step],
+  )
 
 export interface TourState {
   isActive: boolean
@@ -35,6 +78,8 @@ export interface TourState {
   completedTours: string[]
   currentTourId?: string
   ready: boolean
+  /** Shown as a phone's card, not as tooltips over the page. */
+  phone?: boolean
 }
 
 export interface TourContextType {
@@ -95,10 +140,40 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
   const restoreScroll = useCallback(() => {
     const top = scrollBeforeTour.current
     scrollBeforeTour.current = null
-    if (top === null || window.innerWidth >= 768) return
+    if (top === null || window.innerWidth >= PHONE_TOUR_MAX_PX) return
+    if (Math.abs(window.scrollY - top) < 2) return
     // After the tour's own last scroll, and the tooltip being taken away.
     setTimeout(() => window.scrollTo({ top, behavior: 'smooth' }), 100)
   }, [])
+
+  // A tour belongs to the page it began on. Left for another page (the
+  // browser's back button, say), it ends there, and is offered again on the
+  // next visit: its last step was not reached. The page arrived at may have
+  // begun a tour of its own by then, which stays.
+  const route = useRouter()?.pathname
+  const tourPage = useRef<{ id?: string; route?: string } | null>(null)
+  useEffect(() => {
+    const id = tourState.currentTourId
+    if (!tourState.isActive) {
+      tourPage.current = null
+    } else if (!tourPage.current || tourPage.current.id !== id) {
+      tourPage.current = { id, route }
+    } else if (tourPage.current.route !== route) {
+      reportEnd('left')
+      scrollBeforeTour.current = null
+      setTourState((prev) =>
+        prev.currentTourId === id
+          ? {
+              ...prev,
+              isActive: false,
+              currentStep: 0,
+              steps: [],
+              currentTourId: undefined,
+            }
+          : prev,
+      )
+    }
+  }, [route, tourState.isActive, tourState.currentTourId, reportEnd])
 
   // Mark as client-side after hydration
   useEffect(() => {
@@ -120,6 +195,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
     }
   }, [isClient])
 
+  const modalSeen = useRef(false)
   // Monitor download modal visibility while a tour runs (it only decides
   // whether the tour shows). The observer scans the page on every DOM change,
   // which on the analysis page means every engine update.
@@ -127,17 +203,19 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
     if (!isClient || !tourState.isActive) return
 
     const checkModal = () => {
-      const modal = document.querySelector('[data-testid="download-modal"]')
-      const modalVisible = !!modal
-
-      if (isDownloadModalVisible && !modalVisible) {
+      const modalVisible = !!document.querySelector(
+        '[data-testid="download-modal"]',
+      )
+      // Nothing to redraw for the page's other changes.
+      if (modalVisible === modalSeen.current) return
+      if (!modalVisible) {
         // Modal just became hidden, add a short delay
         setModalJustHidden(true)
         setTimeout(() => {
           setModalJustHidden(false)
         }, 500)
       }
-
+      modalSeen.current = modalVisible
       setIsDownloadModalVisible(modalVisible)
     }
 
@@ -172,6 +250,13 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
   }) => {
     // step.content contains our TourStep object with title and description
     const tourStep = step.content as TourStep
+    // The last step that will be shown: later ones may have no subject on
+    // this page, and are passed over.
+    const last =
+      isLastStep ||
+      !tourState.steps.some(
+        (later, at) => at > tourState.currentStep && canShow(later),
+      )
 
     return (
       <div
@@ -244,8 +329,8 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
               onClick={handleNext}
               className="flex items-center gap-1 rounded bg-human-4 px-2 py-1 text-xs text-white transition-colors hover:bg-human-4/80 sm:px-3 sm:text-sm"
             >
-              {isLastStep ? 'Finish' : 'Next'}
-              {!isLastStep && (
+              {last ? 'Finish' : 'Next'}
+              {!last && (
                 <span className="material-symbols-outlined text-xs sm:text-sm">
                   arrow_forward
                 </span>
@@ -260,7 +345,11 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
   // Convert TourStep[] to Joyride Step[]
   const convertToJoyrideSteps = useCallback((steps: TourStep[]): Step[] => {
     return steps.map((step) => ({
-      target: step.placement === 'center' ? 'body' : `#${step.targetId}`,
+      // The element itself, as the id's first holder may be a hidden one.
+      target:
+        step.placement === 'center'
+          ? 'body'
+          : (tourTarget(step.targetId) ?? `#${step.targetId}`),
       content: step as unknown as React.ReactNode, // Custom tooltip component handles this
       placement: step.placement || 'bottom',
       disableBeacon: true,
@@ -272,7 +361,12 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
 
   // Helper function to actually start the tour
   const doStartTour = useCallback(
-    (tourId: string, steps: TourStep[], manual: boolean) => {
+    (tourId: string, allSteps: TourStep[], manual: boolean) => {
+      const phone = window.innerWidth < PHONE_TOUR_MAX_PX
+      const steps = phone ? forPhone(allSteps) : allSteps
+      // From the first step whose subject is on the page.
+      const first = steps.findIndex(canShow)
+      if (first < 0) return
       trackTourStarted(tourId, steps.length, manual)
       scrollBeforeTour.current = window.scrollY
       setTourState((prevState) => {
@@ -287,11 +381,12 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
 
         return {
           isActive: true,
-          currentStep: 0,
+          currentStep: first,
           steps,
           completedTours: allCompletedTours,
           currentTourId: tourId,
           ready: prevState.ready,
+          phone,
         }
       })
     },
@@ -468,107 +563,48 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
     [tourState.completedTours],
   )
 
-  // Helper function for mobile-only scrolling (after step change)
-  const scrollToTooltipMobile = useCallback(() => {
-    // Only scroll on mobile devices
-    const isMobile = window.innerWidth < 768
-    if (!isMobile) return
-
-    setTimeout(() => {
-      // First try to find the target element (what the tour is highlighting)
-      const currentStep = tourState.steps[tourState.currentStep]
-      let targetElement = null
-      if (currentStep) {
-        targetElement = document.getElementById(currentStep.targetId)
-      }
-
-      // Fallback to tooltip if target not found
-      const tooltip = document.querySelector(
-        '[data-testid="react-joyride-tooltip"], .react-joyride__tooltip',
-      )
-
-      const elementToScrollTo = targetElement || tooltip
-      if (!elementToScrollTo) return
-
-      const rect = elementToScrollTo.getBoundingClientRect()
-      const scrollTop = window.pageYOffset + rect.top - 100
-
-      window.scrollTo({
-        top: scrollTop,
-        behavior: 'smooth',
-      })
-    }, 200) // Longer delay to let tour render first
-  }, [tourState.steps, tourState.currentStep])
-
-  // Helper function to scroll before step change (mobile only)
-  const preScrollToTarget = useCallback(
-    (targetStepIndex: number) => {
-      // Only scroll on mobile devices
-      const isMobile = window.innerWidth < 768
-      if (!isMobile) return Promise.resolve()
-
-      return new Promise<void>((resolve) => {
-        const targetStep = tourState.steps[targetStepIndex]
-        if (!targetStep) {
-          resolve()
-          return
-        }
-
-        const targetElement = document.getElementById(targetStep.targetId)
-        if (!targetElement) {
-          resolve()
-          return
-        }
-
-        const rect = targetElement.getBoundingClientRect()
-        const scrollTop = window.pageYOffset + rect.top - 100
-
-        window.scrollTo({
-          top: scrollTop,
-          behavior: 'smooth',
-        })
-
-        // Wait for scroll to complete
-        setTimeout(resolve, 300)
-      })
-    },
-    [tourState.steps],
-  )
-
-  // Custom handlers for navigation
-  const handleNext = useCallback(async () => {
-    if (tourState.currentStep < tourState.steps.length - 1) {
-      const nextStepIndex = tourState.currentStep + 1
-      await preScrollToTarget(nextStepIndex)
-      nextStep()
-    } else {
+  // The Next and Previous buttons pass over a step whose subject is not on
+  // the page: shown anyway it had no tooltip, and so no way on or out (the
+  // analysis tour stopped at its Move Map step for everyone who reached it,
+  // after the Move Map left that page).
+  const handleNext = useCallback(() => {
+    const { steps, currentStep } = tourNow.current
+    const next = steps.findIndex(
+      (step, index) => index > currentStep && canShow(step),
+    )
+    if (next < 0) {
       endTour()
+    } else {
+      setTourState((prev) => ({ ...prev, currentStep: next }))
     }
-  }, [
-    tourState.currentStep,
-    tourState.steps.length,
-    nextStep,
-    endTour,
-    preScrollToTarget,
-  ])
+  }, [endTour])
 
-  const handlePrevious = useCallback(async () => {
-    if (tourState.currentStep > 0) {
-      const prevStepIndex = tourState.currentStep - 1
-      await preScrollToTarget(prevStepIndex)
-      prevStep()
+  const handlePrevious = useCallback(() => {
+    const { steps, currentStep } = tourNow.current
+    for (let index = currentStep - 1; index >= 0; index--) {
+      if (canShow(steps[index])) {
+        setTourState((prev) => ({ ...prev, currentStep: index }))
+        return
+      }
     }
-  }, [tourState.currentStep, prevStep, preScrollToTarget])
+  }, [])
 
-  // Update Joyride steps when tour state changes
+  // Update Joyride steps when tour state changes. Each step's subject is
+  // looked up again as its turn comes: it may not have been drawn before.
   useEffect(() => {
-    if (tourState.isActive && tourState.steps.length > 0) {
+    if (tourState.isActive && !tourState.phone && tourState.steps.length > 0) {
       const steps = convertToJoyrideSteps(tourState.steps)
       setJoyrideSteps(steps)
     } else {
       setJoyrideSteps([])
     }
-  }, [tourState.isActive, tourState.steps, convertToJoyrideSteps])
+  }, [
+    tourState.isActive,
+    tourState.phone,
+    tourState.steps,
+    tourState.currentStep,
+    convertToJoyrideSteps,
+  ])
 
   // Disable keyboard navigation for tours
   useEffect(() => {
@@ -602,9 +638,10 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
     }) => {
       const { status, type } = data
 
-      // Handle initial tour start - only scroll on mobile for first step
-      if (type === 'tour:start') {
-        scrollToTooltipMobile()
+      // The step's subject left the page while its tooltip was up.
+      if (type === 'error:target_not_found') {
+        handleNext()
+        return
       }
 
       // react-joyride's STATUS.FINISHED and STATUS.SKIPPED
@@ -614,7 +651,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
         endTour()
       }
     },
-    [endTour, skipTour, scrollToTooltipMobile],
+    [endTour, skipTour, handleNext],
   )
 
   const contextValue: TourContextType = useMemo(
@@ -642,15 +679,37 @@ export const TourProvider: React.FC<TourProviderProps> = ({ children }) => {
     ],
   )
 
-  const shouldShowJoyride = useMemo(() => {
+  // Not over the prompt that asks for the model, nor right as it goes.
+  const shouldShowTour = useMemo(() => {
     if (!isClient || !tourState.isActive) return false
-    // Don't show joyride if download modal is visible or just hidden
     return !isDownloadModalVisible && !modalJustHidden
   }, [isClient, tourState.isActive, isDownloadModalVisible, modalJustHidden])
+  const shouldShowJoyride = shouldShowTour && !tourState.phone
+  const phoneStep =
+    shouldShowTour && tourState.phone
+      ? tourState.steps[tourState.currentStep]
+      : undefined
 
   return (
     <TourContext.Provider value={contextValue}>
       {children}
+      {phoneStep ? (
+        <PhoneTourCard
+          key={phoneStep.id}
+          title={phoneStep.title}
+          description={phoneStep.description}
+          index={tourState.currentStep}
+          count={tourState.steps.length}
+          target={
+            phoneStep.placement === 'center'
+              ? null
+              : tourTarget(phoneStep.targetId)
+          }
+          onNext={handleNext}
+          onBack={handlePrevious}
+          onClose={skipTour}
+        />
+      ) : null}
       {shouldShowJoyride && (
         <Joyride
           run={tourState.isActive}

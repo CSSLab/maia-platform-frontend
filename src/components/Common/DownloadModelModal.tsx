@@ -105,76 +105,57 @@ export const DownloadModelModal: React.FC<Props> = ({
         exit={{ y: 10, opacity: 0 }}
         transition={{ duration: 0.2 }}
       >
-        <div className="group relative flex w-full flex-col gap-5 overflow-hidden rounded-lg border border-glass-border bg-glass p-5 text-left backdrop-blur-md transition-all duration-300 md:p-8">
-          <div className="flex items-center gap-3">
-            <span className="material-symbols-outlined material-symbols-filled shrink-0 text-3xl text-primary">
-              auto_awesome
-            </span>
-            <h1 className="text-lg font-bold text-primary md:text-2xl">
-              Download the new <span className="whitespace-nowrap">Maia-3</span>{' '}
-              (one-time {MAIA_DOWNLOAD_MB}MB download)
-            </h1>
-          </div>
+        {/* What it is and why, then the two ways on. On a phone the buttons
+            are full width and a thumb tall, the download first. */}
+        <div className="relative flex w-full flex-col gap-3 rounded-lg border border-glass-border bg-glass p-5 text-left backdrop-blur-md md:gap-4 md:p-8">
+          <h1 className="text-xl font-bold text-primary md:text-2xl">
+            Download <span className="whitespace-nowrap">Maia-3</span> to
+            continue
+          </h1>
 
-          <p className="text-sm text-white/80 md:text-base">
-            Our best model yet: the most human-like chess AI, now running on
-            your device, with human moves at every rating in under half a
-            second.
+          <p className="text-sm leading-relaxed text-white/80 md:text-base">
+            Maia runs on your device, so this page needs a one-time{' '}
+            {MAIA_DOWNLOAD_MB} MB download. It is kept for your next visits.
           </p>
 
-          <div className="mt-4 flex w-full flex-col items-end justify-end gap-2 md:mt-6 md:flex-row">
-            {isDownloading || progress > 0 ? (
-              <div className="order-2 w-full md:order-1 md:flex-1">
-                <MaiaDownloadProgress maia={maia} />
-              </div>
-            ) : null}
+          {isDownloading || progress > 0 ? (
+            <MaiaDownloadProgress maia={maia} />
+          ) : null}
 
-            <div className="order-1 flex flex-row flex-wrap-reverse justify-end gap-2 md:order-2">
-              <Link
-                href="/"
-                onClick={() =>
-                  trackDownloadPromptLeft(
-                    window.location.pathname,
-                    isDownloading,
-                    progress,
-                  )
-                }
-                className="group flex h-8 cursor-pointer select-none items-center gap-2 rounded border border-glass-border bg-glass px-3 text-sm text-white/90 transition-all duration-200 hover:bg-glass-strong md:h-10 md:px-4"
-              >
-                <span className="material-symbols-outlined text-base text-secondary group-hover:text-primary md:text-lg">
-                  home
+          <div className="mt-2 flex w-full flex-col gap-2 md:mt-4 md:flex-row-reverse">
+            <button
+              type="button"
+              disabled={isDownloading || progress >= 100}
+              className={`flex h-11 touch-manipulation select-none items-center justify-center gap-2 whitespace-nowrap rounded-md px-5 text-sm font-semibold text-white transition-colors duration-200 md:h-10 ${
+                isDownloading || progress >= 100
+                  ? 'cursor-not-allowed border border-human-4/30 bg-human-4/50'
+                  : 'cursor-pointer bg-human-4 hover:bg-human-3 active:bg-human-4/80'
+              }`}
+              onClick={handleDownload}
+            >
+              {isDownloading ? (
+                <span className="material-symbols-outlined animate-spin !text-lg">
+                  progress_activity
                 </span>
-                <p>Return Home</p>
-              </Link>
+              ) : null}
+              {isDownloading
+                ? 'Downloading...'
+                : `Download (${MAIA_DOWNLOAD_MB} MB)`}
+            </button>
 
-              <button
-                type="button"
-                disabled={isDownloading || progress >= 100}
-                className={`flex h-8 select-none items-center gap-2 whitespace-nowrap rounded px-3 text-sm text-white transition-all duration-200 md:h-10 md:px-4 ${
-                  isDownloading || progress >= 100
-                    ? 'cursor-not-allowed border border-human-4/30 bg-human-4/50'
-                    : 'cursor-pointer border border-glass-border bg-human-4 hover:bg-human-3'
-                }`}
-                onClick={handleDownload}
-              >
-                {isDownloading ? (
-                  <span className="material-symbols-outlined animate-spin text-lg md:text-xl">
-                    progress_activity
-                  </span>
-                ) : (
-                  <span className="hidden md:inline-flex">
-                    <span className="material-symbols-outlined text-xl">
-                      download
-                    </span>
-                  </span>
-                )}
-                <p className="font-medium">
-                  {isDownloading
-                    ? 'Downloading...'
-                    : `Download Maia-3 (${MAIA_DOWNLOAD_MB}MB)`}
-                </p>
-              </button>
-            </div>
+            <Link
+              href="/"
+              onClick={() =>
+                trackDownloadPromptLeft(
+                  window.location.pathname,
+                  isDownloading,
+                  progress,
+                )
+              }
+              className="flex h-11 touch-manipulation select-none items-center justify-center rounded-md border border-glass-border bg-glass px-5 text-sm font-medium text-white/80 transition-colors duration-200 hover:bg-glass-strong md:h-10"
+            >
+              Return home
+            </Link>
           </div>
         </div>
       </motion.div>
