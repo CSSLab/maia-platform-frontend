@@ -42,6 +42,10 @@ interface Props {
   tablebase?: TablebaseResult | null
   /** The moves' share of the wide layout's height; the rating chart takes the rest. */
   overviewShare?: number
+  /** Adds "Play Maia from here" to the panel's header. */
+  onPlayFromHere?: () => void
+  /** The position shown can't be played on (the game is over there). */
+  disablePlayFromHere?: boolean
   itemVariants?: {
     hidden: {
       opacity: number
@@ -80,6 +84,8 @@ export const AnalysisSidebar: React.FC<Props> = ({
   desktopContentHeightCss = '85vh',
   tablebase = null,
   overviewShare = 0.5,
+  onPlayFromHere,
+  disablePlayFromHere = false,
   itemVariants,
 }) => {
   // The sidebar has a layout for xl screens and one below, and CSS shows
@@ -215,6 +221,18 @@ export const AnalysisSidebar: React.FC<Props> = ({
           </h3>
         </div>
         <div className="flex items-center gap-2">
+          {onPlayFromHere && (
+            <button
+              type="button"
+              onClick={onPlayFromHere}
+              disabled={disablePlayFromHere}
+              title="Start a game against Maia from the position on the board"
+              className="flex items-center gap-1 rounded-md border border-human-4/40 bg-human-4/30 px-2 py-1 text-xs text-human-2 transition-colors hover:bg-human-4/50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-human-4/30"
+            >
+              <span className="material-symbols-outlined !text-xs">swords</span>
+              <span>Play Maia from here</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleToggleAnalysis}

@@ -137,6 +137,8 @@ export interface MaiaGameListEntry {
   label: string
   result: string
   pgn?: string
+  /** The side the visitor played, where the list knows it. */
+  playerColor?: 'white' | 'black'
   /** When the game was started (a custom game: imported), epoch milliseconds. */
   createdAt?: number | null
   /** When it ended, where that is known. */

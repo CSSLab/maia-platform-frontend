@@ -40,21 +40,18 @@ export const Tournament = ({
       ref={openIndex == index ? openElement : null}
     >
       <button
-        className={`flex w-full items-center justify-between px-2 py-1 ${opened ? 'bg-glass-strong' : 'bg-glass'}`}
+        className={`flex w-full items-center justify-between border-b border-glass-border px-4 py-3 transition-colors ${opened ? 'bg-white/10' : 'hover:bg-white/5'}`}
         onClick={
           index == openIndex
             ? () => setOpenIndex(null)
             : () => setOpenIndex(index)
         }
       >
-        <div className="flex items-center gap-1">
-          <span className="material-symbols-outlined w-6 text-left text-sm">
-            {openIndex == index ? 'remove' : 'add'}
-          </span>
-          <div className="text-left text-sm">{title}</div>
-        </div>
-        <span className="material-symbols-outlined material-symbols-filled text-sm">
-          {openIndex == index ? 'arrow_drop_up' : 'arrow_drop_down'}
+        <div className="text-left text-sm text-white/95">{title}</div>
+        <span
+          className={`material-symbols-outlined !text-xl text-white/60 transition-transform ${opened ? 'rotate-180' : ''}`}
+        >
+          expand_more
         </span>
       </button>
       <div
@@ -77,7 +74,7 @@ export const Tournament = ({
           return (
             <button
               key={j}
-              className={`group relative flex items-center justify-between text-left ${selected ? 'bg-glass-stronger font-bold' : 'hover:bg-glass-strong'}`}
+              className={`group relative flex items-center justify-between border-b border-glass-border pr-4 text-left transition-colors ${selected ? 'bg-white/10 font-semibold' : 'hover:bg-white/5'}`}
               onClick={() => {
                 setLoadingIndex(j)
                 router.push(`/analysis/${sectionId}/${game.game_index}`)
@@ -85,17 +82,15 @@ export const Tournament = ({
               }}
               ref={selected && opened ? selectedGameElement : null}
             >
-              <div className="flex items-center justify-start gap-2">
-                <div
-                  className={`flex h-full w-9 justify-center py-1 ${selected ? 'bg-glass-stronger' : 'bg-glass group-hover:bg-glass-strong'}`}
-                >
+              <div className="flex min-w-0 items-center justify-start gap-2">
+                <div className="flex w-12 shrink-0 justify-center py-2.5">
                   {loadingIndex === j ? (
                     <div className="spinner" />
                   ) : (
                     <p className="text-sm text-secondary">{game.game_index}</p>
                   )}
                 </div>
-                <div className="items-center whitespace-nowrap text-sm">
+                <div className="truncate text-sm text-white/90">
                   {game.white.split(',')[0]} – {game.black.split(',')[0]}
                 </div>
               </div>

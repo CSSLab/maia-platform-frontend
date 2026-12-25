@@ -38,12 +38,6 @@ export const COLORS = {
   blunder: ['#cb181d', '#ef3b2c', '#fb6a4a', '#fc9272', '#fcbba1'].reverse(),
 }
 
-// The tabs of the analysis page's left panel on desktops.
-export const ANALYSIS_LEFT_PANEL_TABS = [
-  { id: 'moves', name: 'Moves' },
-  { id: 'select-game', name: 'Select Game' },
-] as const
-
 // The analysis page's game lists, as its game picker names them.
 export type AnalysisGameListName =
   | 'tournament'

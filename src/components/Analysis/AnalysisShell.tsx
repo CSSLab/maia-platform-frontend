@@ -3,12 +3,10 @@ import { Chess } from 'chess.ts'
 import { useMotionValue } from 'framer-motion'
 
 import { BlunderMeterResult, GameTree } from 'src/types'
-import { ANALYSIS_LEFT_PANEL_TABS } from 'src/constants/analysis'
 import { EmptyBoard } from 'src/components/Board/EmptyBoard'
 import { BoardController } from 'src/components/Board/BoardController'
 import { GameInfo } from 'src/components/Common/GameInfo'
 import { PageShell } from 'src/components/Common/PageShell'
-import { UnderlineTabs } from 'src/components/Common/UnderlineTabs'
 import {
   AnalysisArrowLegend,
   AnalysisCompactBlunderMeter,
@@ -140,18 +138,20 @@ const DesktopShell = () => (
     <div className="flex h-full w-[92%] flex-row gap-4 [--analysis-board-cap:42vw] [--analysis-eval-gutter:54px] [--analysis-maia-gutter:58px] xl:w-[94%] xl:gap-5 xl:[--analysis-board-cap:46vw] min-[1360px]:[--analysis-eval-gutter:62px] min-[1360px]:[--analysis-maia-gutter:68px] 2xl:w-[97%] 2xl:[--analysis-board-cap:48vw]">
       <div className="desktop-left-column-container flex min-h-0 flex-col gap-2">
         <div className="w-full overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md">
-          <GameInfo title="Analysis" icon="bar_chart" type="analysis" embedded>
+          <GameInfo
+            title="Analysis"
+            icon="bar_chart"
+            type="analysis"
+            showGameListButton
+            gameListButtonOnDesktop
+            gameListButtonLabel="Games"
+            onGameListClick={noop}
+            embedded
+          >
             <Players />
           </GameInfo>
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md">
-          <UnderlineTabs
-            tabs={ANALYSIS_LEFT_PANEL_TABS}
-            selected="moves"
-            onSelect={noop}
-            layoutId="analysisShellLeftPanelTab"
-            tabClassName="outline-none focus:outline-none focus-visible:outline-none"
-          />
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden" />
           <Controls />
         </div>
@@ -286,6 +286,7 @@ const MobileShell = () => (
         icon="bar_chart"
         type="analysis"
         showGameListButton
+        gameListButtonLabel="Games"
         onGameListClick={noop}
         mobileActions={
           <span className="flex h-8 items-center gap-1 rounded bg-human-4/30 px-2 text-xs text-human-2 md:hidden md:text-sm">

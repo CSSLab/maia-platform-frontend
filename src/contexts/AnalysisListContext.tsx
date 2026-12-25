@@ -81,6 +81,8 @@ export const AnalysisListContextProvider: React.FC<{ children: ReactNode }> = ({
 
   useEffect(() => {
     if (user?.lichessId) {
+      // Lichess ids are the username in lower case.
+      const lichessId = user.lichessId.toLowerCase()
       streamLichessGames(user?.lichessId, (data) => {
         // Lichess sends an error object instead of games (unknown user, rate
         // limit).
@@ -93,6 +95,12 @@ export const AnalysisListContextProvider: React.FC<{ children: ReactNode }> = ({
           label: `${data.players.white.user?.id || 'Unknown'} vs. ${data.players.black.user?.id || 'Unknown'}`,
           result: result,
           pgn: data.pgn,
+          playerColor:
+            data.players.white.user?.id === lichessId
+              ? 'white'
+              : data.players.black.user?.id === lichessId
+                ? 'black'
+                : undefined,
           // Lichess sends both in epoch milliseconds.
           createdAt: parseTimeMs(data.createdAt),
           endedAt: parseTimeMs(data.lastMoveAt),
