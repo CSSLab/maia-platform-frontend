@@ -1,3 +1,5 @@
+import { Chess } from 'chess.ts'
+
 import { GameNode, GameTree } from 'src/types'
 import { gameTreeToPgn, graftVariations, parsePgnWithVariations } from './pgn'
 
@@ -118,6 +120,60 @@ export const restoreAnalysisPlace = (
  * Whether the page on show came from loading the page at `path` (a reload, or
  * the browser opening a tab again), not from moving between pages in the app.
  */
+// The address's name for a place in the game: the moves to it, from the start.
+export const ANALYSIS_AT_PARAM = 'at'
+
+/**
+ * The address of the analysis page at `path` (its query included), opened on
+ * `node`: for coming back to the position a game against Maia was started
+ * from. The moves are in the address, so it works in a tab that never had
+ * this game open.
+ */
+export const analysisPathAt = (path: string, node: GameNode) => {
+  const url = new URL(path, 'https://maiachess.com')
+  const moves = movesTo(node)
+  if (moves.length) url.searchParams.set(ANALYSIS_AT_PARAM, moves.join('.'))
+  else url.searchParams.delete(ANALYSIS_AT_PARAM)
+  return url.pathname + url.search
+}
+
+/**
+ * The move an address asks for (analysisPathAt), in the game's tree. A move
+ * the tree doesn't have (a line you tried, which the game as saved doesn't
+ * hold) is added as a variation; one that can't be played ends the walk
+ * there. Null when the address asks for none.
+ */
+export const nodeAtAddress = (
+  search: string,
+  tree: GameTree,
+): GameNode | null => {
+  const at = new URLSearchParams(search).get(ANALYSIS_AT_PARAM)
+  if (!at) return null
+  let node = tree.getRoot()
+  for (const move of at.split('.')) {
+    const known = node.children.find((child) => child.move === move)
+    if (known) {
+      node = known
+      continue
+    }
+    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)) break
+    let chess: Chess
+    try {
+      chess = new Chess(node.fen)
+    } catch {
+      break
+    }
+    const played = chess.move({
+      from: move.slice(0, 2),
+      to: move.slice(2, 4),
+      promotion: (move[4] as 'q' | 'r' | 'b' | 'n' | undefined) || undefined,
+    })
+    if (!played) break
+    node = tree.addVariationNode(node, chess.fen(), move, played.san)
+  }
+  return node
+}
+
 export const openedByPageLoad = (path: string) => {
   try {
     const navigation = performance.getEntriesByType?.('navigation')[0]

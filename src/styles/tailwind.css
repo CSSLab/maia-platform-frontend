@@ -329,3 +329,30 @@ svg {
     transform: translateX(calc(-50% - 1.25rem));
   }
 }
+
+/* A finished game, on its last position (GameBoard's `ended`): a glow on the
+   square of the king that lost, red; after a draw, of both kings, grey. Under
+   the pieces (z-index 2), as the board's own mark for a check is. */
+cg-board .board-king-glow {
+  position: absolute;
+  z-index: 1;
+  width: 12.5%;
+  height: 12.5%;
+  pointer-events: none;
+}
+cg-board .board-king-glow-lost {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(239, 30, 30, 1) 0%,
+    rgba(220, 20, 20, 0.95) 30%,
+    rgba(169, 0, 0, 0) 90%
+  );
+}
+cg-board .board-king-glow-drawn {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(70, 74, 84, 1) 0%,
+    rgba(80, 84, 94, 0.9) 30%,
+    rgba(90, 94, 104, 0) 90%
+  );
+}

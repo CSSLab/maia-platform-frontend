@@ -1,4 +1,6 @@
 import {
+  analysisPathAt,
+  nodeAtAddress,
   openedByPageLoad,
   placeKey,
   restoreAnalysisPlace,
@@ -106,5 +108,44 @@ describe('analysis place', () => {
     expect(openedByPageLoad('/analysis/abc/lichess')).toBe(true)
     expect(openedByPageLoad('/analysis/def/play')).toBe(false)
     delete (performance as { getEntriesByType?: unknown }).getEntriesByType
+  })
+})
+
+describe("a place in the page's address", () => {
+  it('names the move, and opens the game on it', () => {
+    const tree = gameTree()
+    const nf3 = tree.getMainLine()[3]
+    const path = analysisPathAt('/analysis/abc/play', nf3)
+    expect(path).toBe('/analysis/abc/play?at=e2e4.e7e5.g1f3')
+
+    const node = nodeAtAddress(path.split('?')[1], gameTree())
+    expect(node?.move).toBe('g1f3')
+    expect(node?.isMainline).toBe(true)
+  })
+
+  it("keeps the address's own query, and replaces an older place", () => {
+    const tree = gameTree()
+    const e4 = tree.getMainLine()[1]
+    expect(analysisPathAt('/analysis/custom?name=A+game&at=d2d4', e4)).toBe(
+      '/analysis/custom?name=A+game&at=e2e4',
+    )
+    expect(analysisPathAt('/analysis/abc/play?at=d2d4', tree.getRoot())).toBe(
+      '/analysis/abc/play',
+    )
+  })
+
+  it('adds a line the game does not have, as a variation', () => {
+    const tree = gameTree()
+    const node = nodeAtAddress('at=e2e4.e7e5.b1c3.g8f6', tree)
+    expect(node?.san).toBe('Nf6')
+    expect(movetext(tree)).toBe('1. e4 e5 2. Nf3 (2. Nc3 Nf6) 2... Nc6 *')
+  })
+
+  it('stops at a move that cannot be played, and asks for none without one', () => {
+    const tree = gameTree()
+    expect(nodeAtAddress('at=e2e4.e2e4.g1f3', tree)?.move).toBe('e2e4')
+    expect(nodeAtAddress('at=e2e4.nonsense', tree)?.move).toBe('e2e4')
+    expect(nodeAtAddress('', tree)).toBeNull()
+    expect(nodeAtAddress('name=x', tree)).toBeNull()
   })
 })

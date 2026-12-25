@@ -245,6 +245,16 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
           : maiaRating,
   }
 
+  // On the last position of a finished game the board marks the kings: the
+  // one that lost, or both after a draw.
+  const ended =
+    game.termination && currentNode === gameTree.getLastMainlineNode()
+      ? game.termination.winner === 'white' ||
+        game.termination.winner === 'black'
+        ? game.termination.winner
+        : 'draw'
+      : undefined
+
   // A resignation, as the player reads it: "Maia resigned. You win.".
   const resultNote = describeTermination(game.termination, player)
 
@@ -362,6 +372,7 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
                   premovesEnabled && !game.termination && !playerActive
                 }
                 premoveResetKey={premoveResetKey}
+                ended={ended}
               />
               {promotionFromTo ? (
                 <PromotionOverlay
@@ -486,6 +497,7 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
             premovesEnabled && !game.termination && !playerActive
           }
           premoveResetKey={premoveResetKey}
+          ended={ended}
         />
         {promotionFromTo ? (
           <PromotionOverlay

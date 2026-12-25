@@ -117,6 +117,9 @@ import {
   saveImportedVariations,
 } from 'src/lib/customGameVariations'
 import {
+  ANALYSIS_AT_PARAM,
+  analysisPathAt,
+  nodeAtAddress,
   openedByPageLoad,
   placeKey,
   restoreAnalysisPlace,
@@ -926,6 +929,9 @@ const Analysis: React.FC<Props> = ({
     marksOnPage,
   ])
 
+  // The address's move is for the first game this page shows, not for the
+  // ones picked after it.
+  const addressPlaceChecked = useRef(false)
   useEffect(() => {
     if (analyzedGame?.tree) {
       try {
@@ -941,9 +947,23 @@ const Analysis: React.FC<Props> = ({
             )
           }
         }
+        // Back from a game against Maia started here: the address names the
+        // move it was started from (analysisPathAt). The lines tried before
+        // leaving are put back first, where this tab has them.
+        let asked: GameNode | null = null
+        const firstGame = !addressPlaceChecked.current
+        addressPlaceChecked.current = true
+        if (!restored && firstGame) {
+          if (
+            new URLSearchParams(window.location.search).has(ANALYSIS_AT_PARAM)
+          ) {
+            restoreAnalysisPlace(placeKey(analyzedGame), analyzedGame.tree)
+            asked = nodeAtAddress(window.location.search, analyzedGame.tree)
+          }
+        }
         const rootNode = analyzedGame.tree.getRoot()
-        if (restored || rootNode) {
-          controller.setCurrentNode(restored ?? rootNode)
+        if (restored || asked || rootNode) {
+          controller.setCurrentNode(restored ?? asked ?? rootNode)
         }
       } catch (error) {
         console.error('Error setting current node:', error)
@@ -983,12 +1003,25 @@ const Analysis: React.FC<Props> = ({
   }, [controller.currentNode])
 
   const launchContinue = useCallback(() => {
-    const fen = controller.currentNode?.fen as string
-    const url = '/play' + '?fen=' + encodeURIComponent(fen)
+    const node = controller.currentNode
+    const fen = node?.fen as string
+    // The way back, for the game's page to offer once the game is over: this
+    // page, on this move. The lines tried here are kept too (the new tab
+    // starts with a copy of this one's session storage).
+    const back = node ? analysisPathAt(router.asPath, node) : router.asPath
+    if (node && analyzedGame?.id && analyzedGame.tree) {
+      saveAnalysisPlace(placeKey(analyzedGame), analyzedGame.tree, node)
+    }
+    const url =
+      '/play' +
+      '?fen=' +
+      encodeURIComponent(fen) +
+      '&returnTo=' +
+      encodeURIComponent(back)
 
     trackContinueAgainstMaiaClicked('analysis', fen)
     window.open(url)
-  }, [controller.currentNode])
+  }, [controller.currentNode, analyzedGame, router.asPath])
   // A finished position (mate, stalemate, a dead draw) has no game to play.
   const currentFen = controller.currentNode?.fen
   const canPlayFromHere = useMemo(
