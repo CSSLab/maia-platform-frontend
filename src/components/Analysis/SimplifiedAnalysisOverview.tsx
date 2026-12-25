@@ -36,7 +36,7 @@ export const SimplifiedAnalysisOverview: React.FC<
     >
       <div className="hidden h-full w-full xl:flex">
         <div className="flex h-full max-w-[60%] flex-shrink-0 basis-[60%] flex-col">
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-b border-glass-border">
+          <div className="red-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto border-b border-glass-border">
             <Highlight {...highlightProps} />
           </div>
           <div className="flex w-full flex-col">
