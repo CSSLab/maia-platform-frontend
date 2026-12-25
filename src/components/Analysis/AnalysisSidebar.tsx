@@ -276,19 +276,30 @@ export const AnalysisSidebar: React.FC<Props> = ({
     )
   }
 
+  // The two rows split the height by a fixed share (overviewShare in the wide
+  // layout; 40% and 30% of the column, as in tailwind.css, in the narrow
+  // one). In a short window that left the top one less than its move lists
+  // and description need, so it keeps 17.5rem (three lines of description)
+  // for as long as the chart below keeps 10rem. Past that, the panel scrolls.
+  const rowsHeightCss = `(${desktopContentHeightCss} - 0.75rem)`
+  const withOverviewFloor = (shareHeightCss: string) =>
+    `min(max(${shareHeightCss}, 17.5rem), ${rowsHeightCss} - 10rem)`
+  const overviewHeightCss = withOverviewFloor(
+    `${rowsHeightCss} * ${overviewShare}`,
+  )
+  const narrowOverviewHeightCss = withOverviewFloor('(85vh - 1.5rem) * 0.4')
+
   const detailedLayout = (
     <>
       {renderWide && (
         <div className="hidden xl:flex xl:h-full xl:flex-col xl:gap-3">
           <div
             className="desktop-analysis-big-row-1-container relative flex gap-3"
-            style={{
-              height: `calc((${desktopContentHeightCss} - 0.75rem) * ${overviewShare})`,
-            }}
+            style={{ height: `calc(${overviewHeightCss})` }}
           >
             <div className="flex h-full w-full flex-col overflow-hidden rounded-md border border-glass-border bg-glass-strong backdrop-blur-md">
               {renderHeader('desktop')}
-              <div className="flex h-full w-full flex-1">
+              <div className="red-scrollbar flex min-h-0 w-full flex-1 overflow-y-auto">
                 <SimplifiedAnalysisOverview
                   highlightProps={{ ...highlightProps, simplified: true }}
                   blunderMeterProps={simplifiedBlunderMeterProps}
@@ -306,7 +317,7 @@ export const AnalysisSidebar: React.FC<Props> = ({
           <div
             className="desktop-analysis-big-row-2-container relative flex flex-row gap-3"
             style={{
-              height: `calc((${desktopContentHeightCss} - 0.75rem) * ${1 - overviewShare})`,
+              height: `calc(${rowsHeightCss} - ${overviewHeightCss})`,
             }}
           >
             <div className="relative flex h-full w-full flex-col overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md">
@@ -325,9 +336,12 @@ export const AnalysisSidebar: React.FC<Props> = ({
 
       {renderNarrow && (
         <div className="flex h-full flex-col gap-3 xl:hidden">
-          <div className="desktop-analysis-small-row-1-container relative flex overflow-hidden rounded-md border border-glass-border bg-glass-strong pt-10 backdrop-blur-md">
+          <div
+            className="desktop-analysis-small-row-1-container relative flex overflow-hidden rounded-md border border-glass-border bg-glass-strong pt-10 backdrop-blur-md"
+            style={{ height: `calc(${narrowOverviewHeightCss})` }}
+          >
             {renderHeader('mobile', 'absolute left-0 top-0 z-10 w-full')}
-            <div className="flex h-full w-full">
+            <div className="red-scrollbar flex h-full w-full overflow-y-auto">
               <SimplifiedAnalysisOverview
                 highlightProps={{ ...highlightProps, simplified: true }}
                 blunderMeterProps={simplifiedBlunderMeterProps}
@@ -341,7 +355,12 @@ export const AnalysisSidebar: React.FC<Props> = ({
               })}
           </div>
 
-          <div className="desktop-analysis-small-row-2-container relative flex w-full">
+          <div
+            className="desktop-analysis-small-row-2-container relative flex w-full"
+            style={{
+              height: `min((85vh - 1.5rem) * 0.3, ${rowsHeightCss} - ${narrowOverviewHeightCss})`,
+            }}
+          >
             <div className="relative flex h-full w-full flex-col overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md">
               <MovesByRating {...movesByRatingProps} />
               {!analysisEnabled &&
