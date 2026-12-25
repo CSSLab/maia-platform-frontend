@@ -8,7 +8,16 @@ import { BaseGame, GameNode, Color } from 'src/types'
 import { MoveClassificationIcon } from 'src/components/Common/MoveIcons'
 import type { MoveMark } from 'src/lib/humanBar'
 import type { DrawBrushes, DrawShape } from 'chessground/draw'
-import { useCallback, useMemo, Dispatch, SetStateAction } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  Dispatch,
+  SetStateAction,
+} from 'react'
+import { createPortal } from 'react-dom'
 
 interface MoveClassification {
   blunder: boolean
@@ -42,6 +51,12 @@ interface Props {
   movableColor?: Color | 'both'
   premovesEnabled?: boolean
   premoveResetKey?: number
+  /**
+   * The position on show is where the game ended: the side that won, or
+   * 'draw'. The king that lost gets a red glow behind it; after a draw both
+   * kings get a grey one (.board-king-glow, tailwind.css).
+   */
+  ended?: Color | 'draw'
 }
 
 const getBoardSquarePosition = (square: string, orientation: Color) => {
@@ -62,6 +77,29 @@ const getBoardSquarePosition = (square: string, orientation: Color) => {
   }
 }
 
+/** Where each side's king stands in a position. */
+const kingSquares = (fen: string) => {
+  const kings: Partial<Record<Color, string>> = {}
+  fen
+    .split(' ')[0]
+    .split('/')
+    .forEach((row, index) => {
+      let file = 0
+      for (const char of row) {
+        if (/\d/.test(char)) {
+          file += Number(char)
+          continue
+        }
+        if (char === 'K' || char === 'k') {
+          kings[char === 'K' ? 'white' : 'black'] =
+            String.fromCharCode(97 + file) + (8 - index)
+        }
+        file += 1
+      }
+    })
+  return kings
+}
+
 export const GameBoard: React.FC<Props> = ({
   game,
   shapes,
@@ -80,6 +118,7 @@ export const GameBoard: React.FC<Props> = ({
   movableColor = 'both',
   premovesEnabled = false,
   premoveResetKey = 0,
+  ended,
 }: Props) => {
   const { playMoveSound } = useSound()
   const boardInstanceKey = `${game?.id ?? 'board'}-${premoveResetKey}`
@@ -165,8 +204,56 @@ export const GameBoard: React.FC<Props> = ({
     }
   }, [currentNode, game, orientation])
 
+  // The glows behind the kings of a finished game. They go inside the
+  // board's own element, under its pieces (which it leaves alone: it only
+  // manages its squares and pieces). The board makes that element anew when
+  // it is turned around or started again, so it is looked up after each.
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const [boardElement, setBoardElement] = useState<Element | null>(null)
+  useEffect(() => {
+    setBoardElement(
+      ended ? (wrapperRef.current?.querySelector('cg-board') ?? null) : null,
+    )
+  }, [ended, boardInstanceKey, orientation])
+  const kingGlows = useMemo(() => {
+    if (!ended || !currentNode.fen) return []
+    const kings = kingSquares(currentNode.fen)
+    const marked: { square?: string; tone: 'lost' | 'drawn' }[] =
+      ended === 'draw'
+        ? [
+            { square: kings.white, tone: 'drawn' },
+            { square: kings.black, tone: 'drawn' },
+          ]
+        : [
+            {
+              square: kings[ended === 'white' ? 'black' : 'white'],
+              tone: 'lost',
+            },
+          ]
+    return marked.flatMap(({ square, tone }) => {
+      const position = square && getBoardSquarePosition(square, orientation)
+      return position ? [{ square, tone, position }] : []
+    })
+  }, [ended, currentNode.fen, orientation])
+
   return (
-    <div className="relative h-full w-full">
+    <div ref={wrapperRef} className="relative h-full w-full">
+      {boardElement
+        ? createPortal(
+            kingGlows.map(({ square, tone, position }) => (
+              <div
+                key={square}
+                data-king-glow={tone}
+                className={`board-king-glow board-king-glow-${tone}`}
+                style={{
+                  left: `${position.left * 12.5}%`,
+                  top: `${position.top * 12.5}%`,
+                }}
+              />
+            )),
+            boardElement,
+          )
+        : null}
       <Chessground
         key={boardInstanceKey}
         contained

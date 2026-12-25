@@ -185,6 +185,34 @@ export const MovesContainer: React.FC<
     }
   }, [controller.currentNode])
 
+  // A finished game's result is the list's last line, under its last move.
+  // Keeping the last move in view (above) left the result below the fold: a
+  // draw by repetition ended the game with nothing on screen saying so. On
+  // the last move of a finished game the list goes to its end instead, and
+  // stays there when the panel under it grows (the buttons and questions
+  // that follow a game) and the list gets shorter.
+  const atEnd =
+    !isMobile &&
+    !!termination &&
+    !!controller.currentNode &&
+    controller.currentNode === mainLineNodes[mainLineNodes.length - 1]
+  useEffect(() => {
+    const container = containerRef.current
+    if (!atEnd || !container) return
+    const toEnd = (behavior: ScrollBehavior) =>
+      container.scrollTo?.({ top: container.scrollHeight, behavior })
+    toEnd('smooth')
+    if (typeof ResizeObserver === 'undefined') return
+    let first = true
+    const observer = new ResizeObserver(() => {
+      // It reports once as it starts; that one is the scroll above.
+      if (first) first = false
+      else toEnd('auto')
+    })
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [atEnd])
+
   useEffect(() => {
     if (!containerRef.current || scrollToTopSignal === undefined) return
 
@@ -503,7 +531,7 @@ export const MovesContainer: React.FC<
       })}
       {termination && !isMobile && (
         <div
-          className="col-span-5 cursor-pointer border-b border-t border-glass-border bg-glass p-5 text-center text-white/90 backdrop-blur-md"
+          className="col-span-5 cursor-pointer border-b border-t border-glass-border bg-white/[0.09] p-5 text-center text-base font-semibold text-white backdrop-blur-md"
           onClick={() => {
             if (!disableMoveClicking) {
               controller.goToNode(mainLineNodes[mainLineNodes.length - 1])

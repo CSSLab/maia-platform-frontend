@@ -339,6 +339,8 @@ const PlayMaiaPage: NextPage = () => {
     if (typeof returnTo !== 'string') return undefined
     if (returnTo.startsWith('/candidates')) return 'Back to Candidates'
     if (returnTo.startsWith('/wch/challenge')) return 'Back to the challenges'
+    // A game started from a position on the analysis page.
+    if (returnTo.startsWith('/analysis/')) return 'Back to your analysis'
     return 'Back to Previous Page'
   }, [returnTo])
 
