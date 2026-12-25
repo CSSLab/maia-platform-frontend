@@ -18,7 +18,7 @@ export const analysisTourSteps: TourStep[] = [
     id: 'analysis-game-list',
     title: 'Game Selection',
     description:
-      'Use this component to choose which game to analyze. You can load your Maia or Hand & Brain games played on this platform, your Lichess games, World Championship games, or custom PGN/FEN positions.',
+      'Open Games here to choose which game to analyze. You can load your Maia or Hand & Brain games played on this platform, your Lichess games, World Championship games, or custom PGN/FEN positions.',
     targetId: 'analysis-game-list',
     placement: 'right',
     phone: false,

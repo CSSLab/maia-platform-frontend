@@ -31,6 +31,7 @@ jest.mock('src/contexts', () => {
           type: 'lichess',
           label: 'alice vs. bob',
           result: '0-1',
+          playerColor: 'white',
           createdAt: now - 21 * 24 * 60 * 60 * 1000,
           endedAt: now - 21 * 24 * 60 * 60 * 1000 + 360000,
         },
@@ -58,25 +59,20 @@ const game = (id: string, extra: object) => ({
   ...extra,
 })
 
-// A row's leading cell (the time, or the row's number) and its name.
+// A row's name, when it was played (nothing where that isn't known) and its
+// result as the row says it.
 const rows = () =>
-  Array.from(document.querySelectorAll('#analysis-game-list .group')).map(
-    (element) => [
-      element.firstElementChild?.textContent,
-      element.querySelector('button p')?.textContent,
-    ],
-  )
+  Array.from(
+    document.querySelectorAll('#analysis-game-list [data-game-row]'),
+  ).map((element) => [
+    element.querySelector('[data-game-name]')?.textContent,
+    element.querySelector('time')?.textContent ?? '',
+    element.querySelector('[data-game-outcome]')?.textContent ?? '',
+  ])
 
 const renderList = async (type: string) => {
   await act(async () => {
-    render(
-      <AnalysisGameList
-        currentId={['x', type]}
-        loadNewWorldChampionshipGame={jest.fn()}
-        loadNewLichessGame={jest.fn()}
-        loadNewMaiaGame={jest.fn()}
-      />,
-    )
+    render(<AnalysisGameList currentId={['x', type]} />)
   })
 }
 
@@ -84,9 +80,6 @@ beforeEach(() => {
   jest.useFakeTimers()
   jest.setSystemTime(NOW)
   listGames.mockReset()
-  // The rows' star and rename buttons sit inside the row's own button, which
-  // React warns about on every render.
-  jest.spyOn(console, 'error').mockImplementation(() => undefined)
 })
 
 afterEach(() => {
@@ -95,7 +88,7 @@ afterEach(() => {
 })
 
 describe('AnalysisGameList', () => {
-  it('leads each played game with when it was played, or its number', async () => {
+  it('says when each game was played and how it went for the visitor', async () => {
     listGames.mockResolvedValue({
       total_pages: 1,
       games: [
@@ -107,9 +100,17 @@ describe('AnalysisGameList', () => {
           ended_time: '2026-11-07T11:09:00Z',
           player_color: 'black',
         }),
-        game('c', { created_time: '2025-01-01T00:00:00', custom_name: 'Old' }),
-        game('d', { created_time: '????.??.??', custom_name: 'Unknown' }),
-        game('e', { created_time: null, custom_name: 'Null' }),
+        game('c', {
+          created_time: '2025-01-01T00:00:00',
+          custom_name: 'Old',
+          result: '1/2-1/2',
+        }),
+        game('d', {
+          created_time: '????.??.??',
+          custom_name: 'Unknown',
+          result: '0-1',
+        }),
+        game('e', { created_time: null, custom_name: 'Null', result: '*' }),
         game('f', { custom_name: 'Missing' }),
       ],
     })
@@ -117,17 +118,18 @@ describe('AnalysisGameList', () => {
 
     expect(listGames).toHaveBeenCalledWith('play', 1)
     expect(rows()).toEqual([
-      ['2h', 'You vs. Maia-3 1500'],
-      ['3d', 'Maia-3 1500 vs. You'],
-      ['1y', 'Old'],
-      ['4', 'Unknown'],
-      ['5', 'Null'],
-      ['6', 'Missing'],
+      ['You vs. Maia-3 1500', '2 hours ago', 'Win'],
+      ['Maia-3 1500 vs. You', '3 days ago', 'Loss'],
+      ['Old', '1 year ago', 'Draw'],
+      ['Unknown', '', 'Loss'],
+      ['Null', '', ''],
+      ['Missing', '', 'Win'],
     ])
 
     const time = document.querySelector('#analysis-game-list time')
     expect(time).toHaveAttribute('datetime', '2026-11-10T09:00:00.051Z')
-    expect(time?.getAttribute('title')).toMatch(/^2 hours ago · /)
+    // The date and time, as the reader's locale writes them.
+    expect(time?.getAttribute('title')).toMatch(/2026/)
   })
 
   it('says when custom games were imported and favourites played', async () => {
@@ -156,21 +158,22 @@ describe('AnalysisGameList', () => {
     }))
     await renderList('custom')
     expect(rows()).toEqual([
-      ['1d', 'Imported'],
-      ['2', 'Undated'],
+      ['Imported', '1 day ago', ''],
+      ['Undated', '', ''],
     ])
 
     await act(async () => {
-      fireEvent.click(screen.getByText('★'))
+      fireEvent.click(screen.getByText('Favorites'))
     })
-    expect(rows()).toEqual([['2w', 'Favourite']])
+    // A favourite's list doesn't say which side the visitor played.
+    expect(rows()).toEqual([['Favourite', '2 weeks ago', '1-0']])
   })
 
   it('says when Lichess games were played', async () => {
     await renderList('lichess')
     expect(rows()).toEqual([
-      ['3w', 'alice vs. bob'],
-      ['2', 'bob vs. alice'],
+      ['alice vs. bob', '3 weeks ago', 'Loss'],
+      ['bob vs. alice', '', ''],
     ])
   })
 })

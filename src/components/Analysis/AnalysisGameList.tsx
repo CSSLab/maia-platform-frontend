@@ -1,14 +1,4 @@
-import React, {
-  memo,
-  useRef,
-  useMemo,
-  Dispatch,
-  useState,
-  useEffect,
-  useContext,
-  SetStateAction,
-} from 'react'
-import { motion } from 'framer-motion'
+import React, { useRef, useMemo, useState, useEffect, useContext } from 'react'
 import { Tournament } from 'src/components'
 import { FavoriteModal } from 'src/components/Common/FavoriteModal'
 import { TimeAgo } from 'src/components/Common/TimeAgo'
@@ -53,26 +43,75 @@ type CachedGameEntry = MaiaGameListEntry & {
   custom_name?: string
 }
 
+// The lists, in the order the picker shows them.
+const SOURCES: {
+  name: AnalysisGameListName
+  label: string
+  // A Material Symbols name; the Lichess list shows Lichess's own mark.
+  icon?: string
+}[] = [
+  { name: 'play', label: 'Games vs Maia', icon: 'swords' },
+  { name: 'hb', label: 'Hand and Brain', icon: 'back_hand' },
+  { name: 'lichess', label: 'Lichess games' },
+  { name: 'custom', label: 'Imported games', icon: 'content_paste' },
+  { name: 'favorites', label: 'Favorites', icon: 'star' },
+  { name: 'tournament', label: 'World Championships', icon: 'trophy' },
+]
+
+// What a favourite is, beside its name (its own list says so already).
+const TYPE_LABELS: Partial<Record<MaiaGameListEntry['type'], string>> = {
+  hand: 'Hand',
+  brain: 'Brain',
+  lichess: 'Lichess',
+  custom: 'Imported',
+}
+
+const EMPTY_MESSAGES: Record<AnalysisGameListName, string> = {
+  play: 'No games yet. Play Maia and your games will show up here.',
+  hb: 'No Hand and Brain games yet.',
+  lichess: 'No Lichess games found.',
+  custom: 'No imported games yet. Paste a PGN or FEN to add one.',
+  favorites: 'No favorites yet. Star a game to keep it here.',
+  tournament: '',
+}
+
+type Outcome = { label: string; tone: 'win' | 'loss' | 'draw' | 'plain' }
+
+/**
+ * A game's result as its row says it: from the visitor's side ("Win") where
+ * the list knows which side they played, the score otherwise, and nothing
+ * for a game without a result.
+ */
+export const outcomeOf = (
+  result: string | undefined,
+  playerColor?: 'white' | 'black',
+): Outcome | null => {
+  if (!result || result === '*' || result === '?') return null
+  if (playerColor && result === '1/2-1/2') {
+    return { label: 'Draw', tone: 'draw' }
+  }
+  if (playerColor && (result === '1-0' || result === '0-1')) {
+    return (result === '1-0') === (playerColor === 'white')
+      ? { label: 'Win', tone: 'win' }
+      : { label: 'Loss', tone: 'loss' }
+  }
+  return { label: result.replace(/1\/2/g, '½'), tone: 'plain' }
+}
+
+const OUTCOME_CLASSES: Record<Outcome['tone'], string> = {
+  win: 'bg-green-500/15 text-green-300',
+  loss: 'bg-red-500/15 text-red-300',
+  draw: 'bg-white/10 text-white/70',
+  plain: 'text-white/70',
+}
+
 interface AnalysisGameListProps {
   currentId: string[] | null
-  loadNewWorldChampionshipGame: (
-    newId: string[],
-    setCurrentMove?: Dispatch<SetStateAction<number>>,
-  ) => Promise<void>
-  loadNewLichessGame: (
-    id: string,
-    pgn: string,
-    setCurrentMove?: Dispatch<SetStateAction<number>>,
-  ) => Promise<void>
-  loadNewMaiaGame: (
-    id: string,
-    type: 'play' | 'hand' | 'brain',
-    setCurrentMove?: Dispatch<SetStateAction<number>>,
-  ) => Promise<void>
-  onCustomAnalysis?: () => void
-  onGameSelected?: () => void // Called when a game is selected (for mobile popup closing)
+  // false while the picker is closed (it stays mounted): the rename box
+  // closes with it.
+  active?: boolean
+  onGameSelected?: () => void // Called when a game is chosen (the picker closes)
   refreshTrigger?: number // Used to trigger refresh when custom analysis is added
-  embedded?: boolean // Render without outer card container
   // Switches to this list; a new nonce switches again (the site's Analysis
   // menu asks for a list each time it's used).
   requestedList?: { list: AnalysisGameListName; nonce: number } | null
@@ -80,11 +119,9 @@ interface AnalysisGameListProps {
 
 export const AnalysisGameList: React.FC<AnalysisGameListProps> = ({
   currentId,
-  onCustomAnalysis,
+  active = true,
   onGameSelected,
   refreshTrigger,
-  loadNewWorldChampionshipGame,
-  embedded = false,
   requestedList,
 }) => {
   const router = useRouter()
@@ -119,6 +156,10 @@ export const AnalysisGameList: React.FC<AnalysisGameListProps> = ({
     isOpen: boolean
     game: CachedGameEntry | null
   }>({ isOpen: false, game: null })
+
+  useEffect(() => {
+    if (!active) setEditModal({ isOpen: false, game: null })
+  }, [active])
 
   useEffect(() => {
     getFavoritesAsWebGames()
@@ -256,6 +297,7 @@ export const AnalysisGameList: React.FC<AnalysisGameListProps> = ({
                   pgn: game.pgn,
                   is_favorited: true, // All games in favorites are favorited
                   custom_name: customName,
+                  playerColor: game.player_color,
                   ...gameTimes(game),
                 }
               })
@@ -303,6 +345,7 @@ export const AnalysisGameList: React.FC<AnalysisGameListProps> = ({
                     type,
                     is_favorited: game.is_favorited || false,
                     custom_name: customName,
+                    playerColor: game.player_color,
                     ...gameTimes(game),
                   }
                 }
@@ -398,6 +441,7 @@ export const AnalysisGameList: React.FC<AnalysisGameListProps> = ({
                 type,
                 is_favorited: game.is_favorited || false,
                 custom_name: customName,
+                playerColor: game.player_color,
                 ...gameTimes(game),
               }
             }
@@ -811,312 +855,241 @@ export const AnalysisGameList: React.FC<AnalysisGameListProps> = ({
     return []
   }
 
+  const games = getCurrentGames()
+  const paged = selected !== 'lichess' && selected !== 'tournament'
+  const openGame = (game: CachedGameEntry) => {
+    router.push(`/analysis/${game.id}/${game.type}`)
+    onGameSelected?.()
+  }
+
   return analysisTournamentList ? (
+    // Escape closes the rename box alone when it is open, not the picker.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       id="analysis-game-list"
-      className={
-        embedded
-          ? 'relative flex h-full flex-col items-start justify-start overflow-hidden border-b border-t border-glass-border bg-transparent'
-          : 'relative flex h-full flex-col items-start justify-start overflow-hidden border border-glass-border bg-glass backdrop-blur-md'
-      }
+      className="relative flex min-h-0 w-full flex-1 flex-col md:flex-row"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && editModal.isOpen) {
+          event.stopPropagation()
+          setEditModal({ isOpen: false, game: null })
+        }
+      }}
     >
-      <div className="flex h-full w-full flex-col">
-        <div className="flex select-none items-center border-b border-glass-border">
-          <Header
-            label="★"
-            name="favorites"
-            selected={selected}
-            setSelected={setSelected}
-          />
-          <div className="flex flex-1">
-            <Header
-              label="Play"
-              name="play"
-              selected={selected}
-              setSelected={setSelected}
-            />
-            <Header
-              label="H&B"
-              name="hb"
-              selected={selected}
-              setSelected={setSelected}
-            />
-            <Header
-              label="Custom"
-              name="custom"
-              selected={selected}
-              setSelected={setSelected}
-            />
-            <Header
-              label="Lichess"
-              name="lichess"
-              selected={selected}
-              setSelected={setSelected}
-            />
-            <Header
-              label="WC"
-              name="tournament"
-              selected={selected}
-              setSelected={setSelected}
-            />
-          </div>
-        </div>
-
-        {selected === 'custom' && onCustomAnalysis && (
-          <div className="flex border-b border-glass-border">
+      <div
+        role="tablist"
+        aria-label="Game lists"
+        className="grid shrink-0 select-none grid-cols-2 gap-1 border-b border-glass-border p-2 sm:grid-cols-3 md:flex md:w-56 md:flex-col md:border-b-0 md:border-r md:p-3"
+      >
+        {SOURCES.map((source) => {
+          const active = selected === source.name
+          return (
             <button
-              onClick={onCustomAnalysis}
-              className="flex w-full items-center gap-2 bg-white/5 px-3 py-1.5 text-white/80 transition duration-200 hover:bg-white/10"
+              key={source.name}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSelected(source.name)}
+              className={`flex min-h-10 min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] leading-tight transition-colors md:w-full md:px-3 md:text-sm ${
+                active
+                  ? 'bg-white/10 text-white'
+                  : 'text-white/70 hover:bg-white/5 hover:text-white'
+              }`}
             >
-              <span className="material-symbols-outlined text-xs text-white/70">
-                add
-              </span>
-              <span className="text-xs text-white/80">
-                Analyze Custom PGN/FEN
-              </span>
+              {!source.icon ? (
+                <img
+                  src="/assets/icons/lichess.svg"
+                  className={`h-[18px] w-[18px] shrink-0 ${active ? '' : 'opacity-70'}`}
+                  alt=""
+                />
+              ) : (
+                <span
+                  className={`material-symbols-outlined !text-lg ${source.name === 'favorites' && active ? 'material-symbols-filled' : ''}`}
+                >
+                  {source.icon}
+                </span>
+              )}
+              <span>{source.label}</span>
             </button>
-          </div>
-        )}
+          )
+        })}
+      </div>
 
-        {/* H&B Subsections */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {selected === 'hb' && (
-          <div className="flex border-b border-glass-border">
-            <button
-              onClick={() => setHbSubsection('hand')}
-              className={`flex-1 px-3 text-sm transition-colors ${
-                hbSubsection === 'hand'
-                  ? 'bg-white/10 text-white'
-                  : 'bg-white/5 text-white/80 hover:bg-white/10'
-              }`}
-            >
-              <div className="flex items-center justify-center gap-1">
-                <span className="material-symbols-outlined material-symbols-filled !text-base text-white/80">
-                  back_hand
+          <div className="flex shrink-0 gap-1 border-b border-glass-border px-4 py-2">
+            {(
+              [
+                ['hand', 'Hand', 'back_hand'],
+                ['brain', 'Brain', 'neurology'],
+              ] as const
+            ).map(([section, label, icon]) => (
+              <button
+                key={section}
+                type="button"
+                aria-pressed={hbSubsection === section}
+                onClick={() => setHbSubsection(section)}
+                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-colors ${
+                  hbSubsection === section
+                    ? 'bg-white/10 text-white'
+                    : 'text-white/70 hover:bg-white/5 hover:text-white'
+                }`}
+              >
+                <span className="material-symbols-outlined !text-base">
+                  {icon}
                 </span>
-                <span className="text-xs text-white/90">Hand</span>
-              </div>
-            </button>
-            <button
-              onClick={() => setHbSubsection('brain')}
-              className={`flex-1 px-3 text-sm transition-colors ${
-                hbSubsection === 'brain'
-                  ? 'bg-white/10 text-white'
-                  : 'bg-white/5 text-white/80 hover:bg-white/10'
-              }`}
-            >
-              <div className="flex items-center justify-center gap-1">
-                <span className="material-symbols-outlined !text-lg text-white/80">
-                  neurology
-                </span>
-                <span className="text-xs text-white/90">Brain</span>
-              </div>
-            </button>
+                <span>{label}</span>
+              </button>
+            ))}
           </div>
         )}
 
-        <div className="red-scrollbar flex h-full flex-col overflow-y-scroll">
+        <div className="red-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto">
           {loading ? (
-            <div className="flex h-full items-center justify-center">
+            <div className="flex flex-1 items-center justify-center py-10">
               <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-white"></div>
             </div>
+          ) : selected === 'tournament' ? (
+            listKeys.map((id, i) => (
+              <Tournament
+                key={i}
+                id={id}
+                index={i}
+                openIndex={openIndex}
+                currentId={currentId}
+                openElement={openElement as React.RefObject<HTMLDivElement>}
+                setOpenIndex={setOpenIndex}
+                loadingIndex={loadingIndex}
+                setLoadingIndex={setLoadingIndex}
+                selectedGameElement={
+                  selectedGameElement as React.RefObject<HTMLButtonElement>
+                }
+                analysisTournamentList={analysisTournamentList}
+                onGameSelected={onGameSelected}
+              />
+            ))
           ) : (
-            <>
-              {selected === 'tournament' ? (
-                <>
-                  {listKeys.map((id, i) => (
-                    <Tournament
-                      key={i}
-                      id={id}
-                      index={i}
-                      openIndex={openIndex}
-                      currentId={currentId}
-                      openElement={
-                        openElement as React.RefObject<HTMLDivElement>
-                      }
-                      setOpenIndex={setOpenIndex}
-                      loadingIndex={loadingIndex}
-                      setLoadingIndex={setLoadingIndex}
-                      selectedGameElement={
-                        selectedGameElement as React.RefObject<HTMLButtonElement>
-                      }
-                      analysisTournamentList={analysisTournamentList}
-                      onGameSelected={onGameSelected}
-                    />
-                  ))}
-                </>
-              ) : (
-                <>
-                  {getCurrentGames().map((game, index) => {
-                    const selectedGame = currentId && currentId[0] === game.id
-                    const isFavorited =
-                      favoritedGameIds.has(game.id) ||
-                      (!favoritesInitialized && Boolean(game.is_favorited))
-                    const displayName = getDisplayName(game)
-                    return (
-                      <div
-                        key={index}
-                        className={`group flex w-full items-center gap-2 ${selectedGame ? 'bg-glass-strong' : 'hover:bg-glass-stronger'}`}
-                      >
-                        <div
-                          className={`flex h-full w-10 items-center justify-center ${selectedGame ? 'bg-glass-strong' : 'group-hover:bg-glass-stronger'}`}
-                        >
-                          {/* When the game was played ("3d"), in place of
-                              the row's number: this column is all the room
-                              the desktop list has beside the name. */}
-                          <TimeAgo
-                            time={game.createdAt}
-                            end={game.endedAt}
-                            format="compact"
-                            className="whitespace-nowrap text-xs text-white/60"
-                            fallback={
-                              <p className="text-sm text-white/70">
-                                {selected === 'play' ||
-                                selected === 'hb' ||
-                                selected === 'favorites'
-                                  ? (currentPage - 1) * 25 + index + 1
-                                  : index + 1}
-                              </p>
-                            }
-                          />
-                        </div>
-                        <button
-                          onClick={() => {
-                            setLoadingIndex(index)
-                            if (game.type === 'lichess') {
-                              router.push(`/analysis/${game.id}/lichess`)
-                            } else if (game.type === 'custom') {
-                              router.push(`/analysis/${game.id}/custom`)
-                            } else {
-                              router.push(`/analysis/${game.id}/${game.type}`)
-                            }
-                            // Call the callback if provided (for mobile popup closing)
-                            onGameSelected?.()
-                          }}
-                          className="flex flex-1 cursor-pointer items-center justify-between overflow-hidden py-1"
-                        >
-                          <div className="flex items-center gap-2 overflow-hidden">
-                            <p className="overflow-hidden text-ellipsis whitespace-nowrap text-sm text-white/90">
-                              {displayName}
-                            </p>
-                            {selected === 'favorites' &&
-                              (game.type === 'hand' ||
-                                game.type === 'brain') && (
-                                <span className="material-symbols-outlined flex-shrink-0 !text-sm text-white/70">
-                                  {game.type === 'hand'
-                                    ? 'hand_gesture'
-                                    : 'neurology'}
-                                </span>
-                              )}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                void handleToggleFavorite(game)
-                              }}
-                              className={`flex items-center justify-center transition ${
-                                isFavorited
-                                  ? 'text-yellow-400 hover:text-yellow-300'
-                                  : 'text-secondary hover:text-primary'
-                              }`}
-                              title={
-                                isFavorited
-                                  ? 'Remove from favourites'
-                                  : 'Add to favourites'
-                              }
-                            >
-                              <span
-                                className={`material-symbols-outlined !text-xs ${isFavorited ? 'material-symbols-filled' : ''}`}
-                              >
-                                star
-                              </span>
-                            </button>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                openEditModal(game)
-                              }}
-                              className="flex items-center justify-center text-white/70 transition hover:text-white"
-                              title="Rename game"
-                            >
-                              <span className="material-symbols-outlined !text-xs">
-                                edit
-                              </span>
-                            </button>
-                            <p className="whitespace-nowrap text-sm font-light text-white/70">
-                              {game.result
-                                .replace('1/2', '½')
-                                .replace('1/2', '½')}
-                            </p>
-                          </div>
-                        </button>
-                      </div>
-                    )
-                  })}
-                  {(selected === 'play' ||
-                    selected === 'hb' ||
-                    selected === 'favorites') &&
-                    totalPages > 1 && (
-                      <div className="flex items-center justify-center gap-2 py-2">
-                        <button
-                          onClick={() => handlePageChange(1)}
-                          disabled={currentPage === 1}
-                          className="flex items-center justify-center text-secondary hover:text-primary disabled:opacity-50"
-                        >
-                          <span className="material-symbols-outlined !text-lg">
-                            first_page
-                          </span>
-                        </button>
-                        <button
-                          onClick={() => handlePageChange(currentPage - 1)}
-                          disabled={currentPage === 1}
-                          className="flex items-center justify-center text-secondary hover:text-primary disabled:opacity-50"
-                        >
-                          <span className="material-symbols-outlined !text-xs">
-                            arrow_back_ios
-                          </span>
-                        </button>
-                        <span className="text-xs text-secondary">
-                          Page {currentPage} of {totalPages}
+            games.map((game) => {
+              const selectedGame = !!currentId && currentId[0] === game.id
+              const isFavorited =
+                favoritedGameIds.has(game.id) ||
+                (!favoritesInitialized && Boolean(game.is_favorited))
+              const displayName = getDisplayName(game)
+              const outcome = outcomeOf(game.result, game.playerColor)
+              const typeLabel =
+                selected === 'favorites' ? TYPE_LABELS[game.type] : undefined
+              return (
+                <div
+                  key={game.id}
+                  data-game-row
+                  className={`group flex w-full shrink-0 items-center border-b border-glass-border pr-2 transition-colors ${
+                    selectedGame ? 'bg-white/10' : 'hover:bg-white/5'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => openGame(game)}
+                    aria-current={selectedGame ? 'true' : undefined}
+                    className="flex min-h-[3.25rem] min-w-0 flex-1 cursor-pointer items-center gap-3 py-2 pl-4 pr-2 text-left"
+                  >
+                    {/* The side the visitor played, where the list knows. */}
+                    <span className="flex w-4 shrink-0 justify-center">
+                      {game.playerColor ? (
+                        <span
+                          title={`You played ${game.playerColor}`}
+                          className={`h-3 w-3 rounded-full ${
+                            game.playerColor === 'white'
+                              ? 'bg-white'
+                              : 'border border-white/50 bg-black'
+                          }`}
+                        />
+                      ) : (
+                        <span className="material-symbols-outlined !text-base text-white/40">
+                          chess
                         </span>
-                        <button
-                          onClick={() => handlePageChange(currentPage + 1)}
-                          disabled={currentPage === totalPages}
-                          className="flex items-center justify-center text-secondary hover:text-primary disabled:opacity-50"
-                        >
-                          <span className="material-symbols-outlined !text-xs">
-                            arrow_forward_ios
-                          </span>
-                        </button>
-                        <button
-                          onClick={() => handlePageChange(totalPages)}
-                          disabled={currentPage === totalPages}
-                          className="flex items-center justify-center text-secondary hover:text-primary disabled:opacity-50"
-                        >
-                          <span className="material-symbols-outlined !text-lg">
-                            last_page
-                          </span>
-                        </button>
-                      </div>
+                      )}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span
+                        data-game-name
+                        className="truncate text-sm text-white/95"
+                      >
+                        {displayName}
+                      </span>
+                      <span className="flex items-center gap-1.5 truncate text-xs text-white/60">
+                        <TimeAgo
+                          time={game.createdAt}
+                          end={game.endedAt}
+                          format="long"
+                        />
+                        {typeLabel && <span>{typeLabel}</span>}
+                        {selectedGame && (
+                          <span className="text-human-2">Open now</span>
+                        )}
+                      </span>
+                    </span>
+                    {outcome && (
+                      <span
+                        data-game-outcome
+                        className={`shrink-0 whitespace-nowrap rounded px-2 py-0.5 text-xs ${OUTCOME_CLASSES[outcome.tone]}`}
+                      >
+                        {outcome.label}
+                      </span>
                     )}
-                </>
-              )}
-            </>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleFavorite(game)}
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 ${
+                      isFavorited
+                        ? 'text-yellow-400 hover:text-yellow-300'
+                        : 'text-white/50 hover:text-white'
+                    }`}
+                    aria-label={
+                      isFavorited
+                        ? 'Remove from favourites'
+                        : 'Add to favourites'
+                    }
+                    title={
+                      isFavorited
+                        ? 'Remove from favourites'
+                        : 'Add to favourites'
+                    }
+                  >
+                    <span
+                      className={`material-symbols-outlined !text-lg ${isFavorited ? 'material-symbols-filled' : ''}`}
+                    >
+                      star
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(game)}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-white/50 transition hover:bg-white/10 hover:text-white"
+                    aria-label="Rename game"
+                    title="Rename game"
+                  >
+                    <span className="material-symbols-outlined !text-lg">
+                      edit
+                    </span>
+                  </button>
+                </div>
+              )
+            })
           )}
           {selected === 'lichess' && user && !user.lichessId ? (
             // A guest's Lichess games can't be listed until they sign in.
-            <div className="flex flex-1 flex-col items-center justify-start gap-3 px-4 py-4 text-center md:justify-center">
-              <p className="text-xs text-white/80">
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
+              <p className="max-w-xs text-sm text-white/80">
                 Sign in with Lichess to see your recent Lichess games here and
                 analyze them with Maia.
               </p>
               <button
                 onClick={() => connectLichess('analysis_lichess_tab')}
-                className="flex items-center gap-2 rounded-md bg-human-4 px-3 py-1.5 text-xs font-medium text-white transition-colors duration-200 hover:bg-human-4/80"
+                className="flex items-center gap-2 rounded-md bg-human-4 px-3 py-2 text-sm font-medium text-white transition-colors duration-200 hover:bg-human-4/80"
               >
                 <img
                   src="/assets/icons/lichess.svg"
-                  className="h-3.5 w-3.5"
+                  className="h-4 w-4"
                   alt=""
                 />
                 Sign in with Lichess
@@ -1124,24 +1097,65 @@ export const AnalysisGameList: React.FC<AnalysisGameListProps> = ({
             </div>
           ) : (
             selected !== 'tournament' &&
-            !((selected === 'play' || selected === 'hb') && totalPages > 1) &&
-            getCurrentGames().length === 0 &&
+            games.length === 0 &&
             !loading && (
-              <div className="flex flex-1 items-start justify-center gap-1 py-2 md:items-center">
-                <p className="text-center text-xs text-white/70">
-                  {selected === 'favorites'
-                    ? '⭐ Hit the star to favourite games...'
-                    : selected === 'lichess'
-                      ? 'No Lichess games yet'
-                      : selected === 'custom'
-                        ? 'No custom games yet'
-                        : 'Play more games... ^. .^₎⟆'}
+              <div className="flex flex-1 items-center justify-center px-6 py-10">
+                <p className="max-w-xs text-center text-sm text-white/70">
+                  {EMPTY_MESSAGES[selected]}
                 </p>
               </div>
             )
           )}
         </div>
-        {/* Removed bottom "Analyze Custom" button; now shown only under Custom tab */}
+
+        {paged && totalPages > 1 && (
+          <div className="flex shrink-0 items-center justify-between border-t border-glass-border px-4 py-2">
+            <span className="text-xs text-white/70">
+              Page {currentPage} of {totalPages}
+            </span>
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  ['first_page', 'First page', 1, currentPage === 1],
+                  [
+                    'arrow_back_ios',
+                    'Newer games',
+                    currentPage - 1,
+                    currentPage === 1,
+                  ],
+                  [
+                    'arrow_forward_ios',
+                    'Older games',
+                    currentPage + 1,
+                    currentPage === totalPages,
+                  ],
+                  [
+                    'last_page',
+                    'Last page',
+                    totalPages,
+                    currentPage === totalPages,
+                  ],
+                ] as const
+              ).map(([icon, label, page, disabled]) => (
+                <button
+                  key={icon}
+                  type="button"
+                  onClick={() => handlePageChange(page)}
+                  disabled={disabled}
+                  aria-label={label}
+                  title={label}
+                  className="flex h-9 w-9 items-center justify-center rounded-md text-white/80 transition hover:bg-white/10 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent"
+                >
+                  <span
+                    className={`material-symbols-outlined ${icon.endsWith('_ios') ? '!text-sm' : '!text-xl'}`}
+                  >
+                    {icon}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
       <FavoriteModal
         isOpen={editModal.isOpen}
@@ -1158,43 +1172,3 @@ export const AnalysisGameList: React.FC<AnalysisGameListProps> = ({
     </div>
   ) : null
 }
-
-/**
- * A tab of the game list. Memoized (with a stable setSelected): the analysis
- * page re-renders this list on every engine update, and each render of the
- * underline (a framer-motion layoutId) made framer-motion measure the page.
- */
-const Header = memo(function Header({
-  name,
-  label,
-  selected,
-  setSelected,
-}: {
-  label: string
-  name: 'tournament' | 'play' | 'hb' | 'custom' | 'lichess' | 'favorites'
-  selected: 'tournament' | 'play' | 'hb' | 'custom' | 'lichess' | 'favorites'
-  setSelected: (
-    name: 'tournament' | 'play' | 'hb' | 'custom' | 'lichess' | 'favorites',
-  ) => void
-}) {
-  return (
-    <button
-      onClick={() => setSelected(name)}
-      className={`relative flex items-center justify-center whitespace-nowrap py-1 ${name === 'favorites' ? 'flex-none px-2' : 'flex-auto px-1'} ${selected === name ? 'bg-white/10' : 'bg-white/5 hover:bg-white/10'}`}
-    >
-      <div className="flex items-center justify-start">
-        <p
-          className={`text-xs transition duration-200 ${selected === name ? 'text-white' : 'text-white/90'}`}
-        >
-          {label}
-        </p>
-      </div>
-      {selected === name && (
-        <motion.div
-          layoutId="underline"
-          className="absolute -bottom-0.5 h-0.5 w-full bg-white/70"
-        ></motion.div>
-      )}
-    </button>
-  )
-})

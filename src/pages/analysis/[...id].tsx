@@ -37,7 +37,6 @@ import {
   TreeControllerContext,
   useTour,
 } from 'src/contexts'
-import { UnderlineTabs } from 'src/components'
 import { AnalysisShell } from 'src/components/Analysis/AnalysisShell'
 import { AuthenticatedWrapper } from 'src/components/Common/AuthenticatedWrapper'
 import {
@@ -52,7 +51,7 @@ import {
 } from 'src/components/Analysis/BoardChrome'
 import { MovesByRating } from 'src/components/Analysis/MovesByRating'
 import { HumanBarPanel } from 'src/components/Analysis/HumanBarPanel'
-import { AnalysisGameList } from 'src/components/Analysis/AnalysisGameList'
+import { GamePicker } from 'src/components/Analysis/GamePicker'
 import { GameLoadFailure } from 'src/components/Analysis/GameLoadFailure'
 import { MaiaDownloadPrompt } from 'src/components/Common/MaiaDownloadPrompt'
 import { CustomAnalysisModal } from 'src/components/Analysis/CustomAnalysisModal'
@@ -72,6 +71,7 @@ import Head from 'next/head'
 import toast from 'react-hot-toast'
 import {
   trackAnalysisGameLoaded,
+  trackContinueAgainstMaiaClicked,
   trackCustomGameInputUsed,
 } from 'src/lib/analytics'
 import { useRouter } from 'next/router'
@@ -91,7 +91,6 @@ import {
 } from 'src/hooks'
 import { tourConfigs } from 'src/constants/tours'
 import {
-  ANALYSIS_LEFT_PANEL_TABS,
   AnalysisGameListName,
   AnalysisMenuRequest,
   OPEN_ANALYSIS_LIST_EVENT,
@@ -556,9 +555,6 @@ const AnalysisPage: React.FC<AnalysisPageProps> = ({ onGameShown }) => {
         <Analysis
           currentId={currentId}
           analyzedGame={analyzedGame}
-          getAndSetTournamentGame={getAndSetWorldChampionshipGame}
-          getAndSetLichessGame={getAndSetLichessGame}
-          getAndSetUserGame={getAndSetUserGame}
           storedAnalysisRevision={storedAnalysisRevision}
           router={router}
         />
@@ -570,24 +566,6 @@ const AnalysisPage: React.FC<AnalysisPageProps> = ({ onGameShown }) => {
 interface Props {
   currentId: string[]
   analyzedGame: AnalyzedGame
-
-  getAndSetTournamentGame: (
-    newId: string[],
-    setCurrentMove?: Dispatch<SetStateAction<number>>,
-    updateUrl?: boolean,
-  ) => Promise<void>
-  getAndSetLichessGame: (
-    id: string,
-    pgn: string,
-    setCurrentMove?: Dispatch<SetStateAction<number>>,
-    updateUrl?: boolean,
-  ) => Promise<void>
-  getAndSetUserGame: (
-    id: string,
-    type: 'play' | 'hand' | 'brain' | 'custom',
-    setCurrentMove?: Dispatch<SetStateAction<number>>,
-    updateUrl?: boolean,
-  ) => Promise<void>
   /** Bumped when stored engine analysis has been applied to the game tree. */
   storedAnalysisRevision: number
   router: ReturnType<typeof useRouter>
@@ -641,9 +619,6 @@ const AnalysisHead = React.memo(function AnalysisHead({
 const Analysis: React.FC<Props> = ({
   currentId,
   analyzedGame,
-  getAndSetTournamentGame,
-  getAndSetLichessGame,
-  getAndSetUserGame,
   storedAnalysisRevision,
   router,
 }: Props) => {
@@ -711,10 +686,6 @@ const Analysis: React.FC<Props> = ({
   const [showAnalysisConfigModal, setShowAnalysisConfigModal] = useState(false)
   const [refreshTrigger, setRefreshTrigger] = useState(0)
   const [analysisEnabled, setAnalysisEnabled] = useState(true)
-  const [
-    desktopMoveListScrollResetSignal,
-    setDesktopMoveListScrollResetSignal,
-  ] = useState(0)
   const [lastMoveResult, setLastMoveResult] = useState<
     'correct' | 'incorrect' | 'not-learning'
   >('not-learning')
@@ -1015,8 +986,15 @@ const Analysis: React.FC<Props> = ({
     const fen = controller.currentNode?.fen as string
     const url = '/play' + '?fen=' + encodeURIComponent(fen)
 
+    trackContinueAgainstMaiaClicked('analysis', fen)
     window.open(url)
   }, [controller.currentNode])
+  // A finished position (mate, stalemate, a dead draw) has no game to play.
+  const currentFen = controller.currentNode?.fen
+  const canPlayFromHere = useMemo(
+    () => !!currentFen && !new Chess(currentFen).gameOver(),
+    [currentFen],
+  )
 
   const handleAnalyzeEntireGame = useCallback(() => {
     setShowAnalysisConfigModal(true)
@@ -1739,10 +1717,13 @@ const Analysis: React.FC<Props> = ({
       controller.currentMaiaModel?.replace('maia_kdd_', '') || '----'
     return `Maia %\n@ ${ratingLevel}`
   }, [controller.currentMaiaModel])
-  const [desktopLeftPanelTab, setDesktopLeftPanelTab] = useState<
-    (typeof ANALYSIS_LEFT_PANEL_TABS)[number]['id']
-  >(ANALYSIS_LEFT_PANEL_TABS[0].id)
-  const [showGameListMobile, setShowGameListMobile] = useState(false)
+  const [showGamePicker, setShowGamePicker] = useState(false)
+  const openGamePicker = useCallback(() => setShowGamePicker(true), [])
+  const closeGamePicker = useCallback(() => setShowGamePicker(false), [])
+  const openCustomModalFromPicker = useCallback(() => {
+    setShowGamePicker(false)
+    setShowCustomModal(true)
+  }, [])
 
   // The site's Analysis menu opens one of the game lists (or the box for
   // pasting a PGN or FEN) with an event here, or from another page through
@@ -1758,11 +1739,7 @@ const Analysis: React.FC<Props> = ({
         return
       }
       setGameListRequest({ list: request, nonce: Date.now() })
-      if (useMobileStyleAnalysisLayout) {
-        setShowGameListMobile(true)
-      } else {
-        setDesktopLeftPanelTab('select-game')
-      }
+      setShowGamePicker(true)
     }
     const onRequest = (event: Event) => {
       const request = (event as CustomEvent<unknown>).detail
@@ -1780,67 +1757,7 @@ const Analysis: React.FC<Props> = ({
     if (isAnalysisMenuRequest(pending)) open(pending)
 
     return () => window.removeEventListener(OPEN_ANALYSIS_LIST_EVENT, onRequest)
-  }, [useMobileStyleAnalysisLayout])
-  const showDesktopMovesAfterNavigation = useCallback(() => {
-    if (desktopLeftPanelTab !== 'select-game') return
-
-    setDesktopLeftPanelTab('moves')
-    setDesktopMoveListScrollResetSignal((prev) => prev + 1)
-  }, [desktopLeftPanelTab])
-
-  useEffect(() => {
-    if (useMobileStyleAnalysisLayout || desktopLeftPanelTab !== 'select-game') {
-      return
-    }
-
-    const keyboardNavigationDisabled =
-      controller.gameAnalysis.progress.isAnalyzing ||
-      controller.learnFromMistakes.state.isActive
-
-    if (keyboardNavigationDisabled) return
-
-    const handleDesktopSelectGamePaging = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      if (
-        target &&
-        (target instanceof HTMLInputElement ||
-          target instanceof HTMLTextAreaElement ||
-          target instanceof HTMLSelectElement ||
-          target.isContentEditable)
-      ) {
-        return
-      }
-
-      if (event.key === 'ArrowLeft' && controller.currentNode?.parent) {
-        event.preventDefault()
-        event.stopPropagation()
-        controller.goToPreviousNode()
-        showDesktopMovesAfterNavigation()
-        return
-      }
-
-      if (event.key === 'ArrowRight' && controller.currentNode?.mainChild) {
-        event.preventDefault()
-        event.stopPropagation()
-        controller.goToNextNode()
-        showDesktopMovesAfterNavigation()
-      }
-    }
-
-    window.addEventListener('keydown', handleDesktopSelectGamePaging, true)
-    return () =>
-      window.removeEventListener('keydown', handleDesktopSelectGamePaging, true)
-  }, [
-    controller.currentNode,
-    controller.gameAnalysis.progress.isAnalyzing,
-    controller.goToNextNode,
-    controller.goToPreviousNode,
-    controller.learnFromMistakes.state.isActive,
-    desktopLeftPanelTab,
-    showDesktopMovesAfterNavigation,
-    useMobileStyleAnalysisLayout,
-  ])
-
+  }, [])
   // Wheel over the board steps through the moves, like the arrow keys (and
   // like Lichess). Off whenever the arrow keys are: in Learn from mistakes,
   // which locks navigation, and while "Analyze entire game" walks the board
@@ -1852,23 +1769,11 @@ const Analysis: React.FC<Props> = ({
   const handleWheelNext = useCallback(() => {
     if (!controller.currentNode?.mainChild) return
     controller.goToNextNode()
-    if (!useMobileStyleAnalysisLayout) showDesktopMovesAfterNavigation()
-  }, [
-    controller.currentNode,
-    controller.goToNextNode,
-    showDesktopMovesAfterNavigation,
-    useMobileStyleAnalysisLayout,
-  ])
+  }, [controller.currentNode, controller.goToNextNode])
   const handleWheelPrevious = useCallback(() => {
     if (!controller.currentNode?.parent) return
     controller.goToPreviousNode()
-    if (!useMobileStyleAnalysisLayout) showDesktopMovesAfterNavigation()
-  }, [
-    controller.currentNode,
-    controller.goToPreviousNode,
-    showDesktopMovesAfterNavigation,
-    useMobileStyleAnalysisLayout,
-  ])
+  }, [controller.currentNode, controller.goToPreviousNode])
   const boardWheelRef = useBoardWheelNavigation<HTMLDivElement>({
     onNext: handleWheelNext,
     onPrevious: handleWheelPrevious,
@@ -2069,6 +1974,10 @@ const Analysis: React.FC<Props> = ({
               title="Analysis"
               icon="bar_chart"
               type="analysis"
+              showGameListButton
+              gameListButtonOnDesktop
+              gameListButtonLabel="Games"
+              onGameListClick={openGamePicker}
               embedded
             >
               <NestedGameInfo />
@@ -2085,23 +1994,9 @@ const Analysis: React.FC<Props> = ({
             </div>
           ) : null}
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md">
-            <UnderlineTabs
-              tabs={ANALYSIS_LEFT_PANEL_TABS}
-              selected={desktopLeftPanelTab}
-              onSelect={setDesktopLeftPanelTab}
-              layoutId="analysisDesktopLeftPanelTab"
-              tabClassName="outline-none focus:outline-none focus-visible:outline-none"
-            />
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <div className="relative min-h-0 flex-1 overflow-hidden">
-                <div
-                  aria-hidden={desktopLeftPanelTab !== 'moves'}
-                  className={`absolute inset-0 flex h-full flex-col transition-opacity duration-150 ${
-                    desktopLeftPanelTab === 'moves'
-                      ? 'visible opacity-100'
-                      : 'pointer-events-none invisible opacity-0'
-                  }`}
-                >
+                <div className="absolute inset-0 flex h-full flex-col">
                   <MovesContainer
                     game={analyzedGame}
                     termination={analyzedGame.termination}
@@ -2114,34 +2009,8 @@ const Analysis: React.FC<Props> = ({
                     disableMoveClicking={
                       controller.learnFromMistakes.state.isActive
                     }
-                    scrollToTopSignal={desktopMoveListScrollResetSignal}
                     embedded
                     heightClass="h-40"
-                  />
-                </div>
-                <div
-                  aria-hidden={desktopLeftPanelTab !== 'select-game'}
-                  className={`absolute inset-0 flex min-h-0 flex-col transition-opacity duration-150 ${
-                    desktopLeftPanelTab === 'select-game'
-                      ? 'visible opacity-100'
-                      : 'pointer-events-none invisible opacity-0'
-                  }`}
-                >
-                  <AnalysisGameList
-                    currentId={currentId}
-                    loadNewWorldChampionshipGame={(newId, setCurrentMove) =>
-                      getAndSetTournamentGame(newId, setCurrentMove)
-                    }
-                    loadNewLichessGame={(id, pgn, setCurrentMove) =>
-                      getAndSetLichessGame(id, pgn, setCurrentMove)
-                    }
-                    loadNewMaiaGame={(id, type, setCurrentMove) =>
-                      getAndSetUserGame(id, type, setCurrentMove)
-                    }
-                    onCustomAnalysis={() => setShowCustomModal(true)}
-                    refreshTrigger={refreshTrigger}
-                    requestedList={gameListRequest}
-                    embedded
                   />
                 </div>
               </div>
@@ -2160,7 +2029,6 @@ const Analysis: React.FC<Props> = ({
                   controller.learnFromMistakes.state.isActive
                 }
                 disableNavigation={controller.learnFromMistakes.state.isActive}
-                onNavigate={showDesktopMovesAfterNavigation}
                 embedded
               />
             </div>
@@ -2382,6 +2250,8 @@ const Analysis: React.FC<Props> = ({
           overviewShare={
             humanBarsOnPage ? (height < 850 ? 0.6 : 0.56) : undefined
           }
+          onPlayFromHere={launchContinue}
+          disablePlayFromHere={!canPlayFromHere}
           containerStyle={{
             width: 'clamp(23rem, 27vw, 26rem)',
             minWidth: '23rem',
@@ -2443,482 +2313,419 @@ const Analysis: React.FC<Props> = ({
       style={{ willChange: 'transform, opacity' }}
     >
       <div className="flex h-full flex-1 flex-col justify-center gap-1">
-        {showGameListMobile ? (
-          <div className="flex w-full flex-col items-start justify-start">
-            <div className="flex w-full flex-col items-start justify-start overflow-hidden p-3">
-              <div className="flex w-full items-center justify-between">
-                <div className="flex items-center justify-start gap-1.5">
-                  <span className="material-symbols-outlined text-xl">
-                    format_list_bulleted
-                  </span>
-                  <h2 className="text-xl font-semibold">Switch Game</h2>
-                </div>
-                <button
-                  className="flex items-center gap-1 rounded bg-glass-strong px-2 py-1 text-sm duration-200 hover:bg-glass-stronger"
-                  onClick={() => setShowGameListMobile(false)}
-                >
-                  <span className="material-symbols-outlined text-sm">
-                    arrow_back
-                  </span>
-                  <span>Back to Analysis</span>
-                </button>
-              </div>
-              <p className="mt-1 text-sm text-secondary">
-                Select a game to analyze
-              </p>
-            </div>
-            <div className="flex h-[calc(100vh-10rem)] w-full flex-col overflow-hidden bg-backdrop/30">
-              <AnalysisGameList
-                currentId={currentId}
-                loadNewWorldChampionshipGame={(newId, setCurrentMove) =>
-                  loadGameAndCloseList(
-                    getAndSetTournamentGame(newId, setCurrentMove),
-                  )
-                }
-                loadNewLichessGame={(id, pgn, setCurrentMove) =>
-                  loadGameAndCloseList(
-                    getAndSetLichessGame(id, pgn, setCurrentMove),
-                  )
-                }
-                loadNewMaiaGame={(id, type, setCurrentMove) =>
-                  loadGameAndCloseList(
-                    getAndSetUserGame(id, type, setCurrentMove),
-                  )
-                }
-                onCustomAnalysis={() => {
-                  setShowCustomModal(true)
-                  setShowGameListMobile(false)
-                }}
-                onGameSelected={() => setShowGameListMobile(false)}
-                refreshTrigger={refreshTrigger}
-                requestedList={gameListRequest}
-              />
-            </div>
-          </div>
-        ) : (
-          <motion.div
-            className="flex w-full flex-col items-start justify-start"
-            variants={itemVariants}
-            style={{ willChange: 'transform, opacity' }}
-          >
-            <GameInfo
-              title="Analysis"
-              icon="bar_chart"
-              type="analysis"
-              currentMaiaModel={controller.currentMaiaModel}
-              setCurrentMaiaModel={controller.setCurrentMaiaModel}
-              MAIA_MODELS={MAIA_MODELS}
-              onGameListClick={() => setShowGameListMobile(true)}
-              showGameListButton={true}
-              mobileActions={
-                <button
-                  type="button"
-                  onClick={handleToggleAnalysis}
-                  className={`flex h-8 items-center gap-1 rounded bg-human-4/30 px-2 text-xs text-human-2 duration-200 hover:bg-human-4/50 md:hidden md:text-sm ${
-                    analysisEnabled ? 'text-human-2' : 'text-white/80'
-                  }`}
-                  aria-pressed={analysisEnabled}
-                >
-                  <span className="material-symbols-outlined !text-sm">
-                    {analysisEnabled ? 'visibility_off' : 'visibility'}
-                  </span>
-                  <span>{analysisEnabled ? 'Hide' : 'Show'}</span>
-                </button>
-              }
-            >
-              <NestedGameInfo />
-            </GameInfo>
-            <div className="flex w-full flex-col items-center px-2">
-              <div className="pointer-events-none mb-0.5 grid h-5 w-full max-w-[560px] grid-cols-[26px_minmax(0,1fr)_26px] items-center gap-2">
-                <div className="flex justify-center">
-                  <span className="translate-y-px whitespace-nowrap text-[10px] font-extrabold leading-none text-human-2">
-                    Maia %
-                  </span>
-                </div>
-                <div className="relative flex min-w-0 items-center justify-center">
-                  <div className="absolute left-[10%] top-1/2 -translate-y-1/2">
-                    <MaterialBalance
-                      fen={controller.currentNode?.fen}
-                      color="white"
-                      className="whitespace-nowrap"
-                      iconClassName="!text-[13px]"
-                      textClassName="text-[11px] text-primary/80"
-                    />
-                  </div>
-                  <AnalysisArrowLegend
-                    labelMode="short"
-                    className="translate-y-px justify-center gap-x-3 self-center text-[10px] font-semibold"
-                  />
-                  <div className="absolute right-[10%] top-1/2 -translate-y-1/2">
-                    <MaterialBalance
-                      fen={controller.currentNode?.fen}
-                      color="black"
-                      className="whitespace-nowrap"
-                      iconClassName="!text-[13px]"
-                      textClassName="text-[11px] text-primary/80"
-                    />
-                  </div>
-                </div>
-                <div className="flex justify-center">
-                  <span className="translate-y-px whitespace-nowrap text-[10px] font-extrabold leading-none text-engine-2">
-                    SF Eval
-                  </span>
-                </div>
-              </div>
-              <div className="grid w-full max-w-[560px] grid-cols-[26px_minmax(0,1fr)_26px] items-stretch gap-2">
-                <div className="pointer-events-none flex min-h-0 min-w-0 justify-center self-stretch">
-                  <AnalysisMaiaWinrateBar
-                    hasValue={renderedMaiaWhiteWinBar.hasValue}
-                    displayText={
-                      renderedMaiaWhiteWinBar.hasValue
-                        ? `${Math.round(renderedMaiaWhiteWinBar.percent)}%`
-                        : '--'
-                    }
-                    labelPositionTop={smoothedMaiaWhiteWinVerticalPositionLabel}
-                    disabled={!analysisEnabled}
-                    variant="mobile"
-                  />
-                </div>
-                <div
-                  id="analysis"
-                  ref={boardWheelRef}
-                  className="relative flex aspect-square w-full"
-                >
-                  <GameBoard
-                    game={analyzedGame}
-                    availableMoves={
-                      controller.learnFromMistakes.state.isActive &&
-                      analysisEnabled
-                        ? new Map()
-                        : controller.availableMoves
-                    }
-                    setCurrentSquare={setCurrentSquare}
-                    shapes={(() => {
-                      const baseShapes = [...playedMoveShapes]
-
-                      if (analysisEnabled) {
-                        baseShapes.push(...controller.arrows)
-                      }
-
-                      if (
-                        controller.learnFromMistakes.state.isActive &&
-                        !analysisEnabled
-                      ) {
-                        const currentInfo =
-                          controller.learnFromMistakes.getCurrentInfo()
-                        if (currentInfo) {
-                          const mistake = currentInfo.mistake
-                          baseShapes.push({
-                            brush: 'paleGrey',
-                            orig: mistake.playedMove.slice(0, 2) as Key,
-                            dest: mistake.playedMove.slice(2, 4) as Key,
-                            modifiers: { lineWidth: 8 },
-                          })
-                        }
-                      }
-
-                      baseShapes.push(...learnSolutionShapes)
-
-                      if (hoverArrow) {
-                        baseShapes.push(hoverArrow)
-                      }
-
-                      return staggerOverlappingArrows(baseShapes)
-                    })()}
-                    currentNode={controller.currentNode as GameNode}
-                    orientation={controller.orientation}
-                    onPlayerMakeMove={onPlayerMakeMove}
-                    goToNode={controller.goToNode}
-                    gameTree={analyzedGame.tree}
-                    destinationBadges={destinationBadges}
-                    brushes={analysisArrowBrushes as unknown as DrawBrushes}
-                  />
-                  {promotionFromTo ? (
-                    <PromotionOverlay
-                      player={currentPlayer}
-                      file={promotionFromTo[1].slice(0, 1)}
-                      onPlayerSelectPromotion={onPlayerSelectPromotion}
-                    />
-                  ) : null}
-                </div>
-                <div className="pointer-events-none flex min-h-0 min-w-0 justify-center self-stretch">
-                  <AnalysisStockfishEvalBar
-                    percentScale={humanBarsOnPage}
-                    hasEval={renderedStockfishEvalBar.hasEval}
-                    displayText={renderedStockfishEvalText}
-                    labelPositionTop={smoothedEvalVerticalPositionLabel}
-                    disabled={!analysisEnabled}
-                    variant="mobile"
-                  />
-                </div>
-              </div>
-              <AnalysisCompactBlunderMeter
-                marks={marksOnPage}
-                className="mb-1.5 mt-3 w-full max-w-[560px]"
-                data={compactBlunderMeterData}
-                colorSanMapping={controller.colorSanMapping}
-                playedMove={
-                  controller.currentNode?.mainChild?.move ?? undefined
-                }
-                hover={analysisEnabled ? hover : mockHover}
-                makeMove={analysisEnabled ? makeMove : mockMakeMove}
-              />
-            </div>
-            <div className="flex w-full flex-col gap-0">
-              <div className="w-full !flex-grow-0">
-                <BoardController
-                  embedded
-                  gameTree={controller.gameTree}
-                  orientation={controller.orientation}
-                  setOrientation={controller.setOrientation}
-                  currentNode={controller.currentNode}
-                  plyCount={controller.plyCount}
-                  goToNode={controller.goToNode}
-                  goToNextNode={controller.goToNextNode}
-                  goToPreviousNode={controller.goToPreviousNode}
-                  goToRootNode={controller.goToRootNode}
-                  disableKeyboardNavigation={
-                    controller.gameAnalysis.progress.isAnalyzing ||
-                    controller.learnFromMistakes.state.isActive
-                  }
-                  disableNavigation={
-                    controller.learnFromMistakes.state.isActive
-                  }
-                />
-              </div>
-              <div
-                className={`relative bottom-0 overflow-auto overflow-y-hidden ${
-                  isTabletUsingMobileStyleLayout
-                    ? 'h-12 max-h-12 flex-none'
-                    : 'h-48 max-h-48 flex-1'
+        <motion.div
+          className="flex w-full flex-col items-start justify-start"
+          variants={itemVariants}
+          style={{ willChange: 'transform, opacity' }}
+        >
+          <GameInfo
+            title="Analysis"
+            icon="bar_chart"
+            type="analysis"
+            currentMaiaModel={controller.currentMaiaModel}
+            setCurrentMaiaModel={controller.setCurrentMaiaModel}
+            MAIA_MODELS={MAIA_MODELS}
+            onGameListClick={openGamePicker}
+            showGameListButton={true}
+            gameListButtonLabel="Games"
+            mobileActions={
+              <button
+                type="button"
+                onClick={handleToggleAnalysis}
+                className={`flex h-8 items-center gap-1 rounded bg-human-4/30 px-2 text-xs text-human-2 duration-200 hover:bg-human-4/50 md:hidden md:text-sm ${
+                  analysisEnabled ? 'text-human-2' : 'text-white/80'
                 }`}
+                aria-pressed={analysisEnabled}
               >
-                <MovesContainer
-                  game={analyzedGame}
-                  termination={analyzedGame.termination}
-                  showAnnotations={true}
-                  markOf={marksOnPage ? markOfMove : undefined}
-                  forceMobileLayout={useMobileStyleAnalysisLayout}
-                  disableKeyboardNavigation={
-                    controller.gameAnalysis.progress.isAnalyzing ||
-                    controller.learnFromMistakes.state.isActive
-                  }
-                  disableMoveClicking={
-                    controller.learnFromMistakes.state.isActive
-                  }
+                <span className="material-symbols-outlined !text-sm">
+                  {analysisEnabled ? 'visibility_off' : 'visibility'}
+                </span>
+                <span>{analysisEnabled ? 'Hide' : 'Show'}</span>
+              </button>
+            }
+          >
+            <NestedGameInfo />
+          </GameInfo>
+          <div className="flex w-full flex-col items-center px-2">
+            <div className="pointer-events-none mb-0.5 grid h-5 w-full max-w-[560px] grid-cols-[26px_minmax(0,1fr)_26px] items-center gap-2">
+              <div className="flex justify-center">
+                <span className="translate-y-px whitespace-nowrap text-[10px] font-extrabold leading-none text-human-2">
+                  Maia %
+                </span>
+              </div>
+              <div className="relative flex min-w-0 items-center justify-center">
+                <div className="absolute left-[10%] top-1/2 -translate-y-1/2">
+                  <MaterialBalance
+                    fen={controller.currentNode?.fen}
+                    color="white"
+                    className="whitespace-nowrap"
+                    iconClassName="!text-[13px]"
+                    textClassName="text-[11px] text-primary/80"
+                  />
+                </div>
+                <AnalysisArrowLegend
+                  labelMode="short"
+                  className="translate-y-px justify-center gap-x-3 self-center text-[10px] font-semibold"
                 />
+                <div className="absolute right-[10%] top-1/2 -translate-y-1/2">
+                  <MaterialBalance
+                    fen={controller.currentNode?.fen}
+                    color="black"
+                    className="whitespace-nowrap"
+                    iconClassName="!text-[13px]"
+                    textClassName="text-[11px] text-primary/80"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-center">
+                <span className="translate-y-px whitespace-nowrap text-[10px] font-extrabold leading-none text-engine-2">
+                  SF Eval
+                </span>
               </div>
             </div>
-            {showHumanBarPanel ? (
-              <div className="w-full border-t border-glass-border bg-glass backdrop-blur-md">
-                <HumanBarPanel
-                  state={humanBars}
-                  onSelectPly={selectHumanBarPly}
-                  onHide={() => setShowHumanBars(false)}
-                  lockedMessage={humanBarLockedMessage}
+            <div className="grid w-full max-w-[560px] grid-cols-[26px_minmax(0,1fr)_26px] items-stretch gap-2">
+              <div className="pointer-events-none flex min-h-0 min-w-0 justify-center self-stretch">
+                <AnalysisMaiaWinrateBar
+                  hasValue={renderedMaiaWhiteWinBar.hasValue}
+                  displayText={
+                    renderedMaiaWhiteWinBar.hasValue
+                      ? `${Math.round(renderedMaiaWhiteWinBar.percent)}%`
+                      : '--'
+                  }
+                  labelPositionTop={smoothedMaiaWhiteWinVerticalPositionLabel}
+                  disabled={!analysisEnabled}
                   variant="mobile"
                 />
               </div>
-            ) : null}
-            <div className="flex w-full flex-col overflow-hidden">
-              <div className="relative border-t border-glass-border bg-glass backdrop-blur-md">
-                <SimplifiedAnalysisOverview
-                  highlightProps={{
-                    hover:
-                      analysisEnabled &&
-                      !controller.learnFromMistakes.state.isActive
-                        ? hover
-                        : mockHover,
-                    makeMove:
-                      analysisEnabled &&
-                      !controller.learnFromMistakes.state.isActive
-                        ? makeMove
-                        : mockMakeMove,
-                    currentMaiaModel: controller.currentMaiaModel,
-                    setCurrentMaiaModel: controller.setCurrentMaiaModel,
-                    recommendations:
-                      analysisEnabled &&
-                      !controller.learnFromMistakes.state.isActive
-                        ? controller.moveRecommendations
-                        : emptyRecommendations,
-                    moveEvaluation:
-                      analysisEnabled &&
-                      !controller.learnFromMistakes.state.isActive
-                        ? (controller.moveEvaluation as {
-                            maia?: MaiaEvaluation
-                            stockfish?: StockfishEvaluation
-                          })
-                        : {
-                            maia: undefined,
-                            stockfish: undefined,
-                          },
-                    colorSanMapping:
-                      analysisEnabled &&
-                      !controller.learnFromMistakes.state.isActive
-                        ? controller.colorSanMapping
-                        : {},
-                    boardDescription:
-                      analysisEnabled &&
-                      !controller.learnFromMistakes.state.isActive
-                        ? controller.boardDescription
-                        : {
-                            segments: [
-                              {
-                                type: 'text',
-                                content: controller.learnFromMistakes.state
-                                  .isActive
-                                  ? 'Analysis is hidden during Learn from Mistakes mode.'
-                                  : 'Analysis is disabled. Enable analysis to see detailed move evaluations and recommendations.',
-                              },
-                            ],
-                          },
-                    currentNode: controller.currentNode,
-                    simplified: true,
-                    hideWhiteWinRateSummary: true,
-                    hideStockfishEvalSummary: true,
-                    stockfishOff:
-                      !controller.stockfishEnabled &&
-                      !controller.moveEvaluation?.stockfish,
-                    tablebase,
-                  }}
-                  blunderMeterProps={{
-                    hover:
-                      analysisEnabled &&
-                      !controller.learnFromMistakes.state.isActive
-                        ? hover
-                        : mockHover,
-                    makeMove:
-                      analysisEnabled &&
-                      !controller.learnFromMistakes.state.isActive
-                        ? makeMove
-                        : mockMakeMove,
-                    data:
-                      analysisEnabled &&
-                      !controller.learnFromMistakes.state.isActive
-                        ? compactBlunderMeterData
-                        : emptyBlunderMeterData,
-                    colorSanMapping:
-                      analysisEnabled &&
-                      !controller.learnFromMistakes.state.isActive
-                        ? controller.colorSanMapping
-                        : {},
-                    moveEvaluation:
-                      analysisEnabled &&
-                      !controller.learnFromMistakes.state.isActive
-                        ? controller.moveEvaluation
-                        : undefined,
-                    playerToMove:
-                      analysisEnabled &&
-                      !controller.learnFromMistakes.state.isActive
-                        ? (controller.currentNode?.turn ?? 'w')
-                        : 'w',
-                  }}
-                  analysisEnabled={
-                    analysisEnabled &&
-                    !controller.learnFromMistakes.state.isActive
+              <div
+                id="analysis"
+                ref={boardWheelRef}
+                className="relative flex aspect-square w-full"
+              >
+                <GameBoard
+                  game={analyzedGame}
+                  availableMoves={
+                    controller.learnFromMistakes.state.isActive &&
+                    analysisEnabled
+                      ? new Map()
+                      : controller.availableMoves
                   }
-                  hideBlunderMeter={true}
-                />
-                {(!analysisEnabled ||
-                  controller.learnFromMistakes.state.isActive) && (
-                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-backdrop/90 backdrop-blur-sm">
-                    <div className="rounded border border-glass-border bg-glass p-4 text-center shadow-lg">
-                      <span className="material-symbols-outlined mb-1 text-xl text-human-3">
-                        lock
-                      </span>
-                      <p className="text-xs font-medium text-primary">
-                        {controller.learnFromMistakes.state.isActive
-                          ? 'Learning Mode Active'
-                          : 'Analysis Disabled'}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
+                  setCurrentSquare={setCurrentSquare}
+                  shapes={(() => {
+                    const baseShapes = [...playedMoveShapes]
 
-              <div className="relative">
-                <MovesByRating
-                  moves={
+                    if (analysisEnabled) {
+                      baseShapes.push(...controller.arrows)
+                    }
+
+                    if (
+                      controller.learnFromMistakes.state.isActive &&
+                      !analysisEnabled
+                    ) {
+                      const currentInfo =
+                        controller.learnFromMistakes.getCurrentInfo()
+                      if (currentInfo) {
+                        const mistake = currentInfo.mistake
+                        baseShapes.push({
+                          brush: 'paleGrey',
+                          orig: mistake.playedMove.slice(0, 2) as Key,
+                          dest: mistake.playedMove.slice(2, 4) as Key,
+                          modifiers: { lineWidth: 8 },
+                        })
+                      }
+                    }
+
+                    baseShapes.push(...learnSolutionShapes)
+
+                    if (hoverArrow) {
+                      baseShapes.push(hoverArrow)
+                    }
+
+                    return staggerOverlappingArrows(baseShapes)
+                  })()}
+                  currentNode={controller.currentNode as GameNode}
+                  orientation={controller.orientation}
+                  onPlayerMakeMove={onPlayerMakeMove}
+                  goToNode={controller.goToNode}
+                  gameTree={analyzedGame.tree}
+                  destinationBadges={destinationBadges}
+                  brushes={analysisArrowBrushes as unknown as DrawBrushes}
+                />
+                {promotionFromTo ? (
+                  <PromotionOverlay
+                    player={currentPlayer}
+                    file={promotionFromTo[1].slice(0, 1)}
+                    onPlayerSelectPromotion={onPlayerSelectPromotion}
+                  />
+                ) : null}
+              </div>
+              <div className="pointer-events-none flex min-h-0 min-w-0 justify-center self-stretch">
+                <AnalysisStockfishEvalBar
+                  percentScale={humanBarsOnPage}
+                  hasEval={renderedStockfishEvalBar.hasEval}
+                  displayText={renderedStockfishEvalText}
+                  labelPositionTop={smoothedEvalVerticalPositionLabel}
+                  disabled={!analysisEnabled}
+                  variant="mobile"
+                />
+              </div>
+            </div>
+            <AnalysisCompactBlunderMeter
+              marks={marksOnPage}
+              className="mb-1.5 mt-3 w-full max-w-[560px]"
+              data={compactBlunderMeterData}
+              colorSanMapping={controller.colorSanMapping}
+              playedMove={controller.currentNode?.mainChild?.move ?? undefined}
+              hover={analysisEnabled ? hover : mockHover}
+              makeMove={analysisEnabled ? makeMove : mockMakeMove}
+            />
+          </div>
+          <div className="flex w-full flex-col gap-0">
+            <div className="w-full !flex-grow-0">
+              <BoardController
+                embedded
+                gameTree={controller.gameTree}
+                orientation={controller.orientation}
+                setOrientation={controller.setOrientation}
+                currentNode={controller.currentNode}
+                plyCount={controller.plyCount}
+                goToNode={controller.goToNode}
+                goToNextNode={controller.goToNextNode}
+                goToPreviousNode={controller.goToPreviousNode}
+                goToRootNode={controller.goToRootNode}
+                disableKeyboardNavigation={
+                  controller.gameAnalysis.progress.isAnalyzing ||
+                  controller.learnFromMistakes.state.isActive
+                }
+                disableNavigation={controller.learnFromMistakes.state.isActive}
+                onPlayFromHere={launchContinue}
+                disablePlayFromHere={!canPlayFromHere}
+              />
+            </div>
+            <div
+              className={`relative bottom-0 overflow-auto overflow-y-hidden ${
+                isTabletUsingMobileStyleLayout
+                  ? 'h-12 max-h-12 flex-none'
+                  : 'h-48 max-h-48 flex-1'
+              }`}
+            >
+              <MovesContainer
+                game={analyzedGame}
+                termination={analyzedGame.termination}
+                showAnnotations={true}
+                markOf={marksOnPage ? markOfMove : undefined}
+                forceMobileLayout={useMobileStyleAnalysisLayout}
+                disableKeyboardNavigation={
+                  controller.gameAnalysis.progress.isAnalyzing ||
+                  controller.learnFromMistakes.state.isActive
+                }
+                disableMoveClicking={
+                  controller.learnFromMistakes.state.isActive
+                }
+              />
+            </div>
+          </div>
+          {showHumanBarPanel ? (
+            <div className="w-full border-t border-glass-border bg-glass backdrop-blur-md">
+              <HumanBarPanel
+                state={humanBars}
+                onSelectPly={selectHumanBarPly}
+                onHide={() => setShowHumanBars(false)}
+                lockedMessage={humanBarLockedMessage}
+                variant="mobile"
+              />
+            </div>
+          ) : null}
+          <div className="flex w-full flex-col overflow-hidden">
+            <div className="relative border-t border-glass-border bg-glass backdrop-blur-md">
+              <SimplifiedAnalysisOverview
+                highlightProps={{
+                  hover:
                     analysisEnabled &&
                     !controller.learnFromMistakes.state.isActive
-                      ? controller.movesByRating
-                      : undefined
-                  }
-                  colorSanMapping={
+                      ? hover
+                      : mockHover,
+                  makeMove:
+                    analysisEnabled &&
+                    !controller.learnFromMistakes.state.isActive
+                      ? makeMove
+                      : mockMakeMove,
+                  currentMaiaModel: controller.currentMaiaModel,
+                  setCurrentMaiaModel: controller.setCurrentMaiaModel,
+                  recommendations:
+                    analysisEnabled &&
+                    !controller.learnFromMistakes.state.isActive
+                      ? controller.moveRecommendations
+                      : emptyRecommendations,
+                  moveEvaluation:
+                    analysisEnabled &&
+                    !controller.learnFromMistakes.state.isActive
+                      ? (controller.moveEvaluation as {
+                          maia?: MaiaEvaluation
+                          stockfish?: StockfishEvaluation
+                        })
+                      : {
+                          maia: undefined,
+                          stockfish: undefined,
+                        },
+                  colorSanMapping:
                     analysisEnabled &&
                     !controller.learnFromMistakes.state.isActive
                       ? controller.colorSanMapping
-                      : {}
-                  }
-                  positionKey={
+                      : {},
+                  boardDescription:
                     analysisEnabled &&
                     !controller.learnFromMistakes.state.isActive
-                      ? controller.currentNode?.fen
-                      : undefined
-                  }
-                />
-                {(!analysisEnabled ||
-                  controller.learnFromMistakes.state.isActive) && (
-                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-backdrop/90 backdrop-blur-sm">
-                    <div className="rounded border border-glass-border bg-glass p-4 text-center shadow-lg">
-                      <span className="material-symbols-outlined mb-1 text-xl text-human-3">
-                        lock
-                      </span>
-                      <p className="text-xs font-medium text-primary">
-                        {controller.learnFromMistakes.state.isActive
-                          ? 'Learning Mode Active'
-                          : 'Analysis Disabled'}
-                      </p>
-                    </div>
+                      ? controller.boardDescription
+                      : {
+                          segments: [
+                            {
+                              type: 'text',
+                              content: controller.learnFromMistakes.state
+                                .isActive
+                                ? 'Analysis is hidden during Learn from Mistakes mode.'
+                                : 'Analysis is disabled. Enable analysis to see detailed move evaluations and recommendations.',
+                            },
+                          ],
+                        },
+                  currentNode: controller.currentNode,
+                  simplified: true,
+                  hideWhiteWinRateSummary: true,
+                  hideStockfishEvalSummary: true,
+                  stockfishOff:
+                    !controller.stockfishEnabled &&
+                    !controller.moveEvaluation?.stockfish,
+                  tablebase,
+                }}
+                blunderMeterProps={{
+                  hover:
+                    analysisEnabled &&
+                    !controller.learnFromMistakes.state.isActive
+                      ? hover
+                      : mockHover,
+                  makeMove:
+                    analysisEnabled &&
+                    !controller.learnFromMistakes.state.isActive
+                      ? makeMove
+                      : mockMakeMove,
+                  data:
+                    analysisEnabled &&
+                    !controller.learnFromMistakes.state.isActive
+                      ? compactBlunderMeterData
+                      : emptyBlunderMeterData,
+                  colorSanMapping:
+                    analysisEnabled &&
+                    !controller.learnFromMistakes.state.isActive
+                      ? controller.colorSanMapping
+                      : {},
+                  moveEvaluation:
+                    analysisEnabled &&
+                    !controller.learnFromMistakes.state.isActive
+                      ? controller.moveEvaluation
+                      : undefined,
+                  playerToMove:
+                    analysisEnabled &&
+                    !controller.learnFromMistakes.state.isActive
+                      ? (controller.currentNode?.turn ?? 'w')
+                      : 'w',
+                }}
+                analysisEnabled={
+                  analysisEnabled &&
+                  !controller.learnFromMistakes.state.isActive
+                }
+                hideBlunderMeter={true}
+              />
+              {(!analysisEnabled ||
+                controller.learnFromMistakes.state.isActive) && (
+                <div className="absolute inset-0 z-10 flex items-center justify-center bg-backdrop/90 backdrop-blur-sm">
+                  <div className="rounded border border-glass-border bg-glass p-4 text-center shadow-lg">
+                    <span className="material-symbols-outlined mb-1 text-xl text-human-3">
+                      lock
+                    </span>
+                    <p className="text-xs font-medium text-primary">
+                      {controller.learnFromMistakes.state.isActive
+                        ? 'Learning Mode Active'
+                        : 'Analysis Disabled'}
+                    </p>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
-            <ConfigurableScreens
-              currentMaiaModel={controller.currentMaiaModel}
-              setCurrentMaiaModel={controller.setCurrentMaiaModel}
-              showTopMoveBadges={controller.showTopMoveBadges}
-              setShowTopMoveBadges={controller.setShowTopMoveBadges}
-              stockfishDepth={controller.stockfishDepth}
-              setStockfishDepth={controller.setStockfishDepth}
-              stockfishEnabled={controller.stockfishEnabled}
-              setStockfishEnabled={controller.setStockfishEnabled}
-              launchContinue={launchContinue}
-              MAIA_MODELS={MAIA_MODELS}
-              game={analyzedGame}
-              onAnalyzeEntireGame={handleAnalyzeEntireGame}
-              onLearnFromMistakes={handleLearnFromMistakes}
-              isAnalysisInProgress={
-                controller.gameAnalysis.progress.isAnalyzing
-              }
-              isLearnFromMistakesActive={
-                controller.learnFromMistakes.state.isActive
-              }
-              autoSave={autoSave}
-              currentNode={controller.currentNode as GameNode}
-              learnFromMistakesState={controller.learnFromMistakes.state}
-              learnFromMistakesCurrentInfo={controller.learnFromMistakes.getCurrentInfo()}
-              onShowSolution={handleShowSolution}
-              onNextMistake={handleNextMistake}
-              onStopLearnFromMistakes={handleStopLearnFromMistakes}
-              onSelectPlayer={handleSelectPlayer}
-              lastMoveResult={lastMoveResult}
-              showHumanBars={humanBars.available ? showHumanBars : undefined}
-              setShowHumanBars={
-                humanBars.available ? setShowHumanBars : undefined
-              }
-            />
-          </motion.div>
-        )}
+
+            <div className="relative">
+              <MovesByRating
+                moves={
+                  analysisEnabled &&
+                  !controller.learnFromMistakes.state.isActive
+                    ? controller.movesByRating
+                    : undefined
+                }
+                colorSanMapping={
+                  analysisEnabled &&
+                  !controller.learnFromMistakes.state.isActive
+                    ? controller.colorSanMapping
+                    : {}
+                }
+                positionKey={
+                  analysisEnabled &&
+                  !controller.learnFromMistakes.state.isActive
+                    ? controller.currentNode?.fen
+                    : undefined
+                }
+              />
+              {(!analysisEnabled ||
+                controller.learnFromMistakes.state.isActive) && (
+                <div className="absolute inset-0 z-10 flex items-center justify-center bg-backdrop/90 backdrop-blur-sm">
+                  <div className="rounded border border-glass-border bg-glass p-4 text-center shadow-lg">
+                    <span className="material-symbols-outlined mb-1 text-xl text-human-3">
+                      lock
+                    </span>
+                    <p className="text-xs font-medium text-primary">
+                      {controller.learnFromMistakes.state.isActive
+                        ? 'Learning Mode Active'
+                        : 'Analysis Disabled'}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+          <ConfigurableScreens
+            currentMaiaModel={controller.currentMaiaModel}
+            setCurrentMaiaModel={controller.setCurrentMaiaModel}
+            showTopMoveBadges={controller.showTopMoveBadges}
+            setShowTopMoveBadges={controller.setShowTopMoveBadges}
+            stockfishDepth={controller.stockfishDepth}
+            setStockfishDepth={controller.setStockfishDepth}
+            stockfishEnabled={controller.stockfishEnabled}
+            setStockfishEnabled={controller.setStockfishEnabled}
+            launchContinue={launchContinue}
+            MAIA_MODELS={MAIA_MODELS}
+            game={analyzedGame}
+            onAnalyzeEntireGame={handleAnalyzeEntireGame}
+            onLearnFromMistakes={handleLearnFromMistakes}
+            isAnalysisInProgress={controller.gameAnalysis.progress.isAnalyzing}
+            isLearnFromMistakesActive={
+              controller.learnFromMistakes.state.isActive
+            }
+            autoSave={autoSave}
+            currentNode={controller.currentNode as GameNode}
+            learnFromMistakesState={controller.learnFromMistakes.state}
+            learnFromMistakesCurrentInfo={controller.learnFromMistakes.getCurrentInfo()}
+            onShowSolution={handleShowSolution}
+            onNextMistake={handleNextMistake}
+            onStopLearnFromMistakes={handleStopLearnFromMistakes}
+            onSelectPlayer={handleSelectPlayer}
+            lastMoveResult={lastMoveResult}
+            showHumanBars={humanBars.available ? showHumanBars : undefined}
+            setShowHumanBars={
+              humanBars.available ? setShowHumanBars : undefined
+            }
+          />
+        </motion.div>
       </div>
     </motion.div>
   )
-
-  // Helper function to load a game and close the game list
-  const loadGameAndCloseList = async (loadFunction: Promise<void>) => {
-    await loadFunction
-    setShowGameListMobile(false)
-  }
 
   return (
     <>
@@ -2935,6 +2742,14 @@ const Analysis: React.FC<Props> = ({
           </div>
         )}
       </TreeControllerContext.Provider>
+      <GamePicker
+        open={showGamePicker}
+        onClose={closeGamePicker}
+        onCustomAnalysis={openCustomModalFromPicker}
+        currentId={currentId}
+        refreshTrigger={refreshTrigger}
+        requestedList={gameListRequest}
+      />
       <AnimatePresence>
         {showCustomModal && (
           <CustomAnalysisModal

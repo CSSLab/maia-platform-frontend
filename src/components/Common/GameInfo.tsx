@@ -13,6 +13,10 @@ interface Props {
   MAIA_MODELS?: string[]
   showGameListButton?: boolean
   onGameListClick?: () => void
+  /** The button's words; "Switch" unless given. */
+  gameListButtonLabel?: string
+  /** Show the button from the `md` width up too, not on phones only. */
+  gameListButtonOnDesktop?: boolean
   streamState?: {
     isLive: boolean
     isConnected: boolean
@@ -33,6 +37,8 @@ export const GameInfo: React.FC<Props> = ({
   MAIA_MODELS,
   showGameListButton,
   onGameListClick,
+  gameListButtonLabel,
+  gameListButtonOnDesktop = false,
   streamState,
   mobileActions,
   embedded = false,
@@ -148,15 +154,13 @@ export const GameInfo: React.FC<Props> = ({
           {showGameListButton && (
             <button
               type="button"
-              className="flex h-8 items-center gap-1 rounded bg-human-4/30 px-2 text-xs text-human-2 duration-200 hover:bg-human-4/50 md:hidden md:text-sm"
+              className={`flex h-8 items-center gap-1 rounded bg-human-4/30 px-2 text-xs text-human-2 duration-200 hover:bg-human-4/50 md:h-7 ${gameListButtonOnDesktop ? '' : 'md:hidden'}`}
               onClick={onGameListClick}
             >
               <span className="material-symbols-outlined !text-sm">
                 format_list_bulleted
               </span>
-              <span>
-                Switch <span className="hidden md:inline">Game</span>
-              </span>
+              <span>{gameListButtonLabel ?? 'Switch'}</span>
             </button>
           )}
           <button

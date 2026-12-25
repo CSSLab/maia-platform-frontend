@@ -511,7 +511,7 @@ export const trackPuzzleSolutionShown = (
 }
 
 export const trackContinueAgainstMaiaClicked = (
-  sourcePage: 'puzzles' | 'openings',
+  sourcePage: 'puzzles' | 'openings' | 'analysis',
   positionFen: string,
 ) => {
   safeTrack('continue_against_maia_clicked', {

@@ -20,6 +20,10 @@ interface Props {
   disableNavigation?: boolean
   onNavigate?: () => void
   embedded?: boolean
+  /** Adds a button that starts a game against Maia from the position shown. */
+  onPlayFromHere?: () => void
+  /** The position shown can't be played on (the game is over there). */
+  disablePlayFromHere?: boolean
 }
 
 export const BoardController: React.FC<Props & { embedded?: boolean }> = ({
@@ -39,6 +43,8 @@ export const BoardController: React.FC<Props & { embedded?: boolean }> = ({
   disableNavigation = false,
   onNavigate,
   embedded = false,
+  onPlayFromHere,
+  disablePlayFromHere = false,
 }: Props) => {
   const { width } = useWindowSize()
 
@@ -179,6 +185,19 @@ export const BoardController: React.FC<Props & { embedded?: boolean }> = ({
       >
         &#8250;&#8250;&#8250;
       </button>
+      {onPlayFromHere && (
+        <button
+          onClick={onPlayFromHere}
+          aria-label="Play Maia from this position"
+          title="Play Maia from this position"
+          disabled={disablePlayFromHere}
+          className="flex h-10 flex-1 items-center justify-center rounded-sm bg-human-4/30 text-human-2 transition duration-200 hover:bg-human-4/50 disabled:bg-black/5 disabled:text-white/30 md:h-7"
+        >
+          <span className="material-symbols-outlined !text-xl md:!text-base">
+            swords
+          </span>
+        </button>
+      )}
     </div>
   )
 }
