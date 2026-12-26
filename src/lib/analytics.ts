@@ -794,7 +794,8 @@ export const trackHomepageFeatureClicked = (
     | 'bot_or_not'
     | 'wch'
     | 'wch_report'
-    | 'wch_challenge',
+    | 'wch_challenge'
+    | 'live_broadcast',
   userAuthenticated: boolean,
 ) => {
   safeTrack('homepage_feature_clicked', {
