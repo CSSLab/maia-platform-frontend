@@ -152,6 +152,9 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
   // the board (the position the move was played in); any other move brings
   // the move panel back.
   const [storyAt, setStoryAt] = useState<number | null>(null)
+  /** The board from Black's side. */
+  const [flipped, setFlipped] = useState(false)
+  const flip = useCallback(() => setFlipped((v) => !v), [])
   const pinned = over && storyAt !== null && at === storyAt - 1
 
   const go = useCallback(
@@ -166,8 +169,9 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
       const el = e.target as HTMLElement | null
       if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return
       // With Shift the arrows go from board to board.
-      if (e.shiftKey) return
-      if (e.key === 'ArrowLeft') go(at - 1)
+      if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === 'f' || e.key === 'F') flip()
+      else if (e.key === 'ArrowLeft') go(at - 1)
       else if (e.key === 'ArrowRight') go(at + 1)
       else if (e.key === 'Home') go(0)
       else if (e.key === 'End') go(last)
@@ -176,7 +180,7 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [at, last, go])
+  }, [at, last, go, flip])
 
   const title = manifest
     ? `${fullName(manifest.white?.name)} vs ${fullName(manifest.black?.name)}`
@@ -270,8 +274,20 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
     <WchBoard
       fen={pos.fen}
       lastMove={pos.played?.uci}
+      orientation={flipped ? 'black' : 'white'}
       shapes={shapes}
       coordinates={coordinates}
+    />
+  )
+  const playerRow = (side: 'white' | 'black') => (
+    <PlayerRow
+      player={manifest?.[side]}
+      side={side}
+      clock={clocks[side]}
+      active={onMove === side}
+      thinking={elapsed}
+      points={pointsOf(manifest?.result, side)}
+      standing={standing(manifest?.[side])}
     />
   )
   const moveList = (className: string) => (
@@ -371,7 +387,7 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
           </div>
           <div className="flex items-stretch justify-center gap-1.5">
             <div className="flex w-6 shrink-0">
-              <HumanBar bar={bar} size="100%" />
+              <HumanBar bar={bar} size="100%" flipped={flipped} />
             </div>
             <div className="min-w-0" style={{ flex: '0 1 var(--board)' }}>
               {board(false)}
@@ -383,6 +399,7 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
                 nodes={pos.sf_nodes}
                 size="100%"
                 compact
+                flipped={flipped}
               />
             </div>
           </div>
@@ -409,6 +426,7 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
             over={over}
             onPick={go}
             onFollow={() => setPicked(null)}
+            onFlip={flip}
           />
           <div className="h-44 overflow-hidden rounded-md border border-glass-border bg-[#28252a]">
             {chart}
@@ -438,30 +456,15 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
               <div className="border-b border-glass-border px-1.5 py-1 empty:hidden">
                 {nav}
               </div>
-              <PlayerRow
-                player={manifest?.black}
-                side="black"
-                clock={clocks.black}
-                active={onMove === 'black'}
-                thinking={elapsed}
-                points={pointsOf(manifest?.result, 'black')}
-                standing={standing(manifest?.black)}
-              />
+              {/* In the board's order: the side at the top of it first. */}
+              {playerRow(flipped ? 'white' : 'black')}
               <div className="mx-3 h-px bg-glass-border" />
-              <PlayerRow
-                player={manifest?.white}
-                side="white"
-                clock={clocks.white}
-                active={onMove === 'white'}
-                thinking={elapsed}
-                points={pointsOf(manifest?.result, 'white')}
-                standing={standing(manifest?.white)}
-              />
+              {playerRow(flipped ? 'black' : 'white')}
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md">
               {moveList('flex-1')}
               <MoveListLegend />
-              <Controls at={at} last={last} go={go} />
+              <Controls at={at} last={last} go={go} onFlip={flip} />
             </div>
           </section>
 
@@ -496,12 +499,13 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
                   gridTemplateColumns: `${BAR_W}px var(--board) ${BAR_W}px`,
                 }}
               >
-                <HumanBar bar={bar} />
+                <HumanBar bar={bar} flipped={flipped} />
                 <div className="max-w-full">{board(true)}</div>
                 <EvalBar
                   cp={pos.sf_eval_cp}
                   mate={pos.sf_mate}
                   nodes={pos.sf_nodes}
+                  flipped={flipped}
                 />
               </div>
             </div>

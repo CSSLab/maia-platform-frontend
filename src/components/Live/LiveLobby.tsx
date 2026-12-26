@@ -31,6 +31,7 @@ import {
   useLiveStandings,
   useNow,
 } from './useLiveFeed'
+import { Flag } from './players'
 
 /** How many boards are drawn: the round's top ones. The rest are a line each. */
 const TOP_CARDS = 30
@@ -45,8 +46,12 @@ const PlayerLine: React.FC<{
     board.status === 'live' && (board.fen.split(' ')[1] !== 'b') === white
   return (
     <div className="flex min-w-0 items-baseline justify-between gap-1.5">
-      <span className="min-w-0 truncate text-xs text-primary sm:text-sm">
-        {surname(player.name)}
+      <span className="flex min-w-0 items-center gap-1 text-xs text-primary sm:text-sm">
+        <Flag
+          player={player}
+          className="hidden !h-2.5 !w-[15px] self-center sm:block"
+        />
+        <span className="min-w-0 truncate">{surname(player.name)}</span>
       </span>
       <span
         className={`shrink-0 text-[11px] tabular-nums sm:text-xs ${
