@@ -6,9 +6,14 @@ import { useElementSize } from 'src/components/WCh/ui'
 import { chanceBands, moveTicks, scoreLine } from './chances'
 import { LivePly, formatEval, formatShare } from './feed'
 
-const WHITE = '#faf9f6'
-const BLACK = '#b3987a'
-const DRAW = '#2c292e'
+// The bar beside the board's colours: White's share white, the draw grey,
+// Black's dark (a step lighter than the bar's, so it stands out from the
+// page behind the chart).
+const WHITE = '#f1eee9'
+const BLACK = '#4d4748'
+const DRAW = '#8f8a88'
+/** Text for Black's numbers (its own colour can't be read on the page). */
+const BLACK_INK = '#cfc9c4'
 const FOCUS = '#ff967e'
 const KEYLINE = '#1a181c'
 const ENGINE = '#5a9dd7'
@@ -106,9 +111,21 @@ export const WinChances: React.FC<Props> = ({
         <span className="flex items-center gap-3 whitespace-nowrap tabular-nums text-white/70">
           {bar ? (
             <>
-              <span style={{ color: BLACK }}>Black {formatShare(bar[2])}</span>
-              <span style={{ color: MUTED }}>Draw {formatShare(bar[1])}</span>
-              <span style={{ color: WHITE }}>White {formatShare(bar[0])}</span>
+              {(
+                [
+                  ['Black', BLACK, bar[2]],
+                  ['Draw', DRAW, bar[1]],
+                  ['White', WHITE, bar[0]],
+                ] as [string, string, number][]
+              ).map(([name, colour, share]) => (
+                <span key={name} className="flex items-center gap-1">
+                  <span
+                    className="inline-block h-2.5 w-2.5 rounded-[2px] ring-1 ring-inset ring-white/40"
+                    style={{ background: colour }}
+                  />
+                  {name} {formatShare(share)}
+                </span>
+              ))}
             </>
           ) : null}
           <span
@@ -154,6 +171,16 @@ export const WinChances: React.FC<Props> = ({
             <path d={bands.draw} fill={DRAW} />
             <path d={bands.top} fill={BLACK} />
             <path d={bands.bottom} fill={WHITE} />
+            {/* The plot's edge, so Black's dark band shows against the page. */}
+            <rect
+              x={left}
+              y={start}
+              width={width}
+              height={end - start}
+              rx={4}
+              fill="none"
+              stroke="#ffffff70"
+            />
             {ticks.map((move) => (
               <line
                 key={move}
@@ -171,7 +198,7 @@ export const WinChances: React.FC<Props> = ({
                 x2={left + width}
                 y1={y(v)}
                 y2={y(v)}
-                stroke={v === 0.5 ? '#ffffff50' : '#ffffff20'}
+                stroke={v === 0.5 ? '#00000070' : '#00000038'}
                 strokeDasharray="3 4"
               />
             ))}
@@ -199,7 +226,7 @@ export const WinChances: React.FC<Props> = ({
                   textAnchor="end"
                   dominantBaseline="central"
                   fontSize={10}
-                  fill={BLACK}
+                  fill={BLACK_INK}
                 >
                   {v}%
                 </text>
@@ -220,7 +247,8 @@ export const WinChances: React.FC<Props> = ({
                 y={start + 13}
                 fontSize={11.5}
                 fontWeight={650}
-                fill="#171518"
+                fill={WHITE}
+                fillOpacity={0.85}
                 pointerEvents="none"
               >
                 Black wins
@@ -273,7 +301,7 @@ export const WinChances: React.FC<Props> = ({
                       cy={y(bar[2])}
                       r={3.2}
                       fill={BLACK}
-                      stroke={KEYLINE}
+                      stroke="#ffffffb0"
                       strokeWidth={1.4}
                     />
                     <circle
