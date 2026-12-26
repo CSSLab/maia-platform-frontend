@@ -89,13 +89,16 @@ export const GameRow: React.FC<{
     const player = white ? board.white : board.black
     return (
       <span
-        className={`flex min-w-0 items-center gap-1.5 ${
+        className={`flex min-w-0 items-center gap-1 sm:gap-1.5 ${
           white ? 'justify-end' : ''
         } ${done && !won ? 'text-secondary' : 'text-primary'} ${
           won ? 'font-semibold' : ''
         }`}
       >
-        <Flag player={player} className="hidden sm:block" />
+        <Flag
+          player={player}
+          className="!h-2.5 !w-[15px] sm:!h-3 sm:!w-[18px]"
+        />
         <span className="min-w-0 truncate">{surname(player.name)}</span>
       </span>
     )
@@ -105,7 +108,7 @@ export const GameRow: React.FC<{
       href={href}
       onClick={onClick}
       aria-current={current ? 'page' : undefined}
-      className={`grid h-9 grid-cols-[1.5rem_minmax(0,1fr)_4rem_minmax(0,1fr)_2.5rem] items-center gap-2 rounded-md px-2 text-sm transition-colors sm:grid-cols-[1.75rem_minmax(0,1fr)_6rem_minmax(0,1fr)_2.75rem] sm:gap-3 ${
+      className={`grid h-9 grid-cols-[1.5rem_minmax(0,1fr)_3rem_minmax(0,1fr)_2.5rem] items-center gap-2 rounded-md px-2 text-sm transition-colors sm:grid-cols-[1.75rem_minmax(0,1fr)_6rem_minmax(0,1fr)_2.75rem] sm:gap-3 ${
         current ? 'bg-white/10' : 'hover:bg-white/[0.07]'
       }`}
       style={{ contentVisibility: 'auto', containIntrinsicSize: '0 2.25rem' }}

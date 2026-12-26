@@ -111,40 +111,32 @@ export const PlayerRow: React.FC<{
   </div>
 )
 
-/** A player and a clock in half a row (phones). */
-export const PlayerHalf: React.FC<{
+/** A player and a clock in one slim row, above or below the board (phones). */
+export const PlayerStrip: React.FC<{
   player: LivePlayer | undefined
   side: Side
   clock: number | null
   active: boolean
   points: string
   standing?: string
-  alignRight?: boolean
-}> = ({ player, side, clock, active, points, standing, alignRight }) => (
-  <div
-    className={`flex min-w-0 flex-1 items-center gap-2 ${alignRight ? 'flex-row-reverse text-right' : ''}`}
-  >
-    <SideMark side={side} />
-    <div className="min-w-0">
-      <p className="truncate text-sm font-semibold leading-4 text-white">
-        {surname(player?.name)}
-        {points ? <span className="ml-1.5 tabular-nums">{points}</span> : null}
+}> = ({ player, side, clock, active, points, standing }) => (
+  <div className="flex h-9 items-center gap-2">
+    <Photo player={player} size={36} />
+    <div className="min-w-0 flex-1">
+      <p className="flex items-center gap-1.5 text-sm font-semibold leading-4 text-white">
+        <SideMark side={side} />
+        <span className="min-w-0 truncate">{fullName(player?.name)}</span>
+        {points ? <span className="tabular-nums">{points}</span> : null}
       </p>
-      <p
-        className={`flex items-center gap-1 text-[10px] leading-3 text-white/50 ${
-          alignRight ? 'flex-row-reverse' : ''
-        }`}
-      >
+      <p className="mt-1 flex items-center gap-1.5 text-[11px] leading-3 text-white/50">
         <Flag player={player} className="!h-2.5 !w-[15px]" />
         <span className="truncate">
-          {[player?.title, player?.rating, standing?.replace(' pts', '')]
-            .filter(Boolean)
-            .join(' ')}
+          {[player?.title, player?.rating, standing].filter(Boolean).join(' ')}
         </span>
       </p>
     </div>
     <span
-      className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-sm font-semibold tabular-nums ${
+      className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-base font-semibold tabular-nums ${
         active ? 'bg-emerald-400 text-black' : 'text-white/55'
       }`}
     >

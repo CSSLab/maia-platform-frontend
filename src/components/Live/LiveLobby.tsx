@@ -46,15 +46,12 @@ const PlayerLine: React.FC<{
     board.status === 'live' && (board.fen.split(' ')[1] !== 'b') === white
   return (
     <div className="flex min-w-0 items-baseline justify-between gap-1.5">
-      <span className="flex min-w-0 items-center gap-1 text-xs text-primary sm:text-sm">
-        <Flag
-          player={player}
-          className="hidden !h-2.5 !w-[15px] self-center sm:block"
-        />
+      <span className="flex min-w-0 items-center gap-1.5 text-sm text-primary">
+        <Flag player={player} className="self-center" />
         <span className="min-w-0 truncate">{surname(player.name)}</span>
       </span>
       <span
-        className={`shrink-0 text-[11px] tabular-nums sm:text-xs ${
+        className={`shrink-0 text-xs tabular-nums ${
           board.status === 'done'
             ? 'font-semibold text-primary'
             : toMove
@@ -526,7 +523,7 @@ export const LiveLobby: React.FC<{ eventId: string }> = ({ eventId }) => {
               ) : null}
 
               {top.length > 0 ? (
-                <div className="-mx-1.5 mb-6 grid grid-cols-3 gap-x-1 gap-y-3 sm:-mx-2 sm:grid-cols-4 sm:gap-x-2 md:grid-cols-5 xl:grid-cols-6 3xl:grid-cols-10">
+                <div className="-mx-1.5 mb-6 grid grid-cols-2 gap-x-1 gap-y-3 sm:-mx-2 sm:grid-cols-3 sm:gap-x-2 xl:grid-cols-5">
                   {top.map((b) => (
                     <BoardCard
                       key={b.game_id}

@@ -28,8 +28,8 @@ import {
   MoveListLegend,
   MovePanel,
   MoveStrip,
-  PlayerHalf,
   PlayerRow,
+  PlayerStrip,
   pointsOf,
 } from './gameParts'
 import { GameNav } from './GameNav'
@@ -290,6 +290,16 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
       standing={standing(manifest?.[side])}
     />
   )
+  const playerStrip = (side: 'white' | 'black') => (
+    <PlayerStrip
+      player={manifest?.[side]}
+      side={side}
+      clock={clocks[side]}
+      active={onMove === side}
+      points={pointsOf(manifest?.result, side)}
+      standing={standing(manifest?.[side])}
+    />
+  )
   const moveList = (className: string) => (
     <MoveList
       plies={plies}
@@ -366,25 +376,8 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
             <StatusChip over={over} result={manifest?.result} />
           </div>
           {nav}
-          <div className="flex h-11 items-center gap-3">
-            <PlayerHalf
-              player={manifest?.white}
-              side="white"
-              clock={clocks.white}
-              active={onMove === 'white'}
-              points={pointsOf(manifest?.result, 'white')}
-              standing={standing(manifest?.white)}
-            />
-            <PlayerHalf
-              player={manifest?.black}
-              side="black"
-              clock={clocks.black}
-              active={onMove === 'black'}
-              points={pointsOf(manifest?.result, 'black')}
-              standing={standing(manifest?.black)}
-              alignRight
-            />
-          </div>
+          {/* In the board's order: the side at the top of it above it. */}
+          {playerStrip(flipped ? 'white' : 'black')}
           <div className="flex items-stretch justify-center gap-1.5">
             <div className="flex w-6 shrink-0">
               <HumanBar bar={bar} size="100%" flipped={flipped} />
@@ -403,6 +396,7 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
               />
             </div>
           </div>
+          {playerStrip(flipped ? 'black' : 'white')}
           <MoveChips
             pos={pos}
             next={next}
