@@ -195,50 +195,32 @@ export const HomeHero: React.FC<Props> = ({ scrollHandler }: Props) => {
                   way of seeing chess.
                 </motion.p>
               </div>
-              {/* The World Championship: the report on Maia's predictions, then
-                  the challenges from its games, as two equal buttons. */}
-              <div className="flex w-full flex-col gap-3 sm:w-[29rem]">
-                {(
-                  [
-                    {
-                      href: '/blog/wch-2026-recap',
-                      feature: 'wch_report',
-                      icon: 'analytics',
-                      title: 'Read the World Championship report',
-                      sub: 'How Maia predicted every move of the match',
-                    },
-                    {
-                      href: '/wch/challenge',
-                      feature: 'wch_challenge',
-                      icon: 'swords',
-                      title: 'Maia Challenges',
-                      sub: 'Play key positions from the World Championship',
-                    },
-                  ] as const
-                ).map((b) => (
-                  <Link
-                    key={b.href}
-                    href={b.href}
-                    onClick={() =>
-                      trackHomepageFeatureClicked(b.feature, !!user?.lichessId)
-                    }
-                    className="flex w-full items-center gap-3 rounded-lg bg-human-1 px-4 py-3 text-black shadow-lg shadow-black/30 transition hover:brightness-110"
-                  >
-                    <span className="material-symbols-outlined shrink-0 !text-[26px]">
-                      {b.icon}
-                    </span>
-                    <span className="flex min-w-0 flex-col">
-                      <span className="text-lg font-bold leading-6">
-                        {b.title}
-                      </span>
-                      <span className="text-sm text-black/75">{b.sub}</span>
-                    </span>
-                    <span className="material-symbols-outlined ml-auto shrink-0 !text-[22px]">
-                      arrow_forward
-                    </span>
-                  </Link>
-                ))}
-              </div>
+              {/* The broadcast that is on: one button to its boards. */}
+              <Link
+                href="/live/wrb-2026"
+                onClick={() =>
+                  trackHomepageFeatureClicked(
+                    'live_broadcast',
+                    !!user?.lichessId,
+                  )
+                }
+                className="flex w-full items-center gap-3 rounded-lg bg-human-1 px-4 py-3 text-black shadow-lg shadow-black/30 transition hover:brightness-110 sm:w-[29rem]"
+              >
+                <span className="material-symbols-outlined shrink-0 !text-[26px]">
+                  live_tv
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="text-lg font-bold leading-6">
+                    Watch the World Rapid &amp; Blitz live
+                  </span>
+                  <span className="text-sm text-black/75">
+                    Every board with Maia&apos;s win chances and predictions
+                  </span>
+                </span>
+                <span className="material-symbols-outlined ml-auto shrink-0 !text-[22px]">
+                  arrow_forward
+                </span>
+              </Link>
               {!user?.lichessId && (
                 <motion.div className="flex flex-wrap items-center gap-3 sm:gap-3">
                   <p className="text-sm tracking-wider text-white/80">
