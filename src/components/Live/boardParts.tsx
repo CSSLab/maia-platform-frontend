@@ -79,7 +79,9 @@ export const GameRow: React.FC<{
   /** The game the page is on (a game's own list of the others). */
   current?: boolean
   onClick?: () => void
-}> = ({ board, href, current = false, onClick }) => {
+  /** A number shown at the end of the line in place of the eval (what the list is sorted by). */
+  note?: { text: string; title: string }
+}> = ({ board, href, current = false, onClick, note }) => {
   const done = board.status === 'done'
   const name = (white: boolean) => {
     const won = done && board.result === (white ? '1-0' : '0-1')
@@ -117,12 +119,23 @@ export const GameRow: React.FC<{
         <span className="text-center text-xs text-secondary/60">v</span>
       )}
       {name(false)}
-      <span
-        className="text-right text-xs tabular-nums text-engine-2"
-        title="Stockfish, from White's side"
-      >
-        {board.status === 'live' ? formatEval(board.sf_cp, board.sf_mate) : ''}
-      </span>
+      {note ? (
+        <span
+          className="text-right text-xs tabular-nums text-human-2"
+          title={note.title}
+        >
+          {note.text}
+        </span>
+      ) : (
+        <span
+          className="text-right text-xs tabular-nums text-engine-2"
+          title="Stockfish, from White's side"
+        >
+          {board.status === 'live'
+            ? formatEval(board.sf_cp, board.sf_mate)
+            : ''}
+        </span>
+      )}
     </Link>
   )
 }

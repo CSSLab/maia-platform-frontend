@@ -1,6 +1,6 @@
 import { chanceBands, chanceRuns, moveTicks, scoreLine } from './chances'
 import type { LivePly, Wdl } from './feed'
-import { summarise } from './summary'
+import { longThink, summarise } from './summary'
 
 const x = (ply: number) => ply * 10
 
@@ -72,8 +72,7 @@ describe('summarise', () => {
     san: string,
     p: number,
     rank: number,
-    grade: string | null = null,
-    loss = 0,
+    more: Partial<LivePly> = {},
   ) =>
     [
       n,
@@ -81,35 +80,54 @@ describe('summarise', () => {
         ply: n,
         fen: 'x',
         played: { san, uci: 'a1a2', p_elite: p, rank_elite: rank },
-        grade,
-        wp_loss: loss,
+        ...more,
       } as unknown as LivePly,
     ] as [number, LivePly]
 
-  it('counts what Maia called and picks the moves to look at', () => {
+  it('counts what Maia called and picks the key moments', () => {
     const plies = new Map<number, LivePly>([
-      [0, { ply: 0, fen: 'x' } as unknown as LivePly],
-      ply(1, 'e4', 0.6, 1),
-      ply(2, 'c5', 0.3, 2),
-      ply(3, 'Nf3', 0.7, 1),
-      ply(4, 'g5', 0.01, 9, '??', 0.31),
-      ply(5, 'Ke2', 0.02, 6, '?', 0.12),
-      ply(6, 'd6', 0.5, 1),
+      [
+        0,
+        { ply: 0, fen: 'x', wdl_maia: [0.3, 0.4, 0.3] } as unknown as LivePly,
+      ],
+      ply(1, 'e4', 0.6, 1, { wdl_maia: [0.3, 0.4, 0.3] }),
+      ply(2, 'c5', 0.3, 2, { wdl_maia: [0.3, 0.4, 0.3], think_s: 70 }),
+      ply(3, 'Nf3', 0.7, 1, { wdl_maia: [0.3, 0.4, 0.3], blunder_risk: 0.2 }),
+      ply(4, 'g5', 0.01, 9, { wdl_maia: [0.7, 0.2, 0.1], grade: '??' }),
+      ply(5, 'Ke2', 0.02, 6, { wdl_maia: [0.4, 0.4, 0.2], grade: '?' }),
+      ply(6, 'd6', 0.5, 1, { wdl_maia: [0.4, 0.4, 0.2] }),
     ])
-    const sum = summarise(plies, 6)
+    const sum = summarise(plies, 6, 900)
     expect(sum.white).toEqual({ moves: 3, first: 2, top3: 2 })
     expect(sum.black).toEqual({ moves: 3, first: 1, top3: 2 })
-    expect(sum.surprises.map((m) => m.san)).toEqual(['g5', 'Ke2', 'c5'])
-    expect(sum.errors.map((m) => [m.san, m.side])).toEqual([
-      ['g5', 'black'],
-      ['Ke2', 'white'],
+    // In the order played, each with every reason it is there.
+    expect(
+      sum.moments.map((m) => [m.san, m.side, m.why.map((w) => w.kind)]),
+    ).toEqual([
+      ['c5', 'black', ['think']],
+      ['g5', 'black', ['swing', 'surprise', 'danger']],
+      ['Ke2', 'white', ['swing', 'surprise']],
     ])
+    const g5 = sum.moments[1].why
+    // Told as the winning chances that moved the most: White's.
+    expect(g5[0]).toEqual({
+      kind: 'swing',
+      side: 'white',
+      before: 0.3,
+      after: 0.7,
+    })
+    expect(g5[2]).toEqual({ kind: 'danger', risk: 0.2, slipped: true })
+  })
+
+  it('takes a long think from the time control', () => {
+    expect(longThink(900)).toBe(60)
+    expect(longThink(180)).toBe(15)
+    expect(longThink(undefined)).toBe(60)
   })
 
   it('copes with a game that has no moves yet', () => {
     const sum = summarise(new Map(), -1)
     expect(sum.white.moves).toBe(0)
-    expect(sum.surprises).toEqual([])
-    expect(sum.errors).toEqual([])
+    expect(sum.moments).toEqual([])
   })
 })

@@ -14,6 +14,7 @@ import {
   fullName,
   runningClocks,
   sortBoards,
+  upsetChance,
   surname,
 } from './feed'
 import { fenPieces } from './MiniBoard'
@@ -113,6 +114,61 @@ describe('the live feed, as the pages read it', () => {
       'e',
     ])
     expect(boards[0].game_id).toBe('a')
+  })
+
+  it('sorts the boards by rating and by the chance of an upset', () => {
+    const p = (rating: number | null) => ({ name: 'X', rating })
+    const boards = [
+      // White is the favourite; Maia gives Black 10%.
+      board({
+        game_id: 'a',
+        board: 1,
+        white: p(2800),
+        black: p(2600),
+        bar: [0.6, 0.3, 0.1],
+      }),
+      // Black is the favourite; Maia gives White 30%.
+      board({
+        game_id: 'b',
+        board: 2,
+        white: p(2500),
+        black: p(2700),
+        bar: [0.3, 0.3, 0.4],
+      }),
+      // Too close for a favourite.
+      board({
+        game_id: 'c',
+        board: 3,
+        white: p(2750),
+        black: p(2740),
+        bar: [0.4, 0.3, 0.3],
+      }),
+      // Over, and the lower-rated player won.
+      board({
+        game_id: 'd',
+        board: 4,
+        white: p(2400),
+        black: p(2650),
+        status: 'done',
+        result: '1-0',
+      }),
+      board({ game_id: 'e', board: 5, white: p(null), black: p(2650) }),
+    ]
+    expect(boards.map(upsetChance)).toEqual([0.1, 0.3, null, 1, null])
+    expect(sortBoards(boards, 'upset').map((b) => b.game_id)).toEqual([
+      'd',
+      'b',
+      'a',
+      'c',
+      'e',
+    ])
+    expect(sortBoards(boards, 'rating').map((b) => b.game_id)).toEqual([
+      'c',
+      'a',
+      'b',
+      'd',
+      'e',
+    ])
   })
 
   it('finds a board by a name, a title or its number', () => {

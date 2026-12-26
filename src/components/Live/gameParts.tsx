@@ -19,7 +19,8 @@ import {
   fullName,
   surname,
 } from './feed'
-import { Moment, SideSummary, summarise } from './summary'
+import { GlanceChart, KeyMoments, Story } from './GameStory'
+import { SideSummary, summarise } from './summary'
 
 export const MAIA = 'rgb(254 127 109)'
 export const ENGINE = 'rgb(90 157 215)'
@@ -468,43 +469,69 @@ const SummaryRow: React.FC<{
   </div>
 )
 
-const MomentRow: React.FC<{
-  m: Moment
-  onPick: (ply: number) => void
-  cost?: boolean
-  who?: string
-}> = ({ m, onPick, cost, who = 'Maia' }) => {
-  const mark = feedMark(m.grade)
+/** A finished game's result, large: the score, and who won. */
+const ResultHead: React.FC<{
+  result: string | undefined
+  white: LivePlayer | undefined
+  black: LivePlayer | undefined
+  compact?: boolean
+}> = ({ result, white, black, compact }) => {
+  const decided = result === '1-0' || result === '0-1'
+  const winner = result === '1-0' ? white : black
   return (
-    <button
-      type="button"
-      onClick={() => onPick(m.ply - 1)}
-      className="grid h-7 w-full grid-cols-[1fr_auto] items-center gap-2 px-4 text-left text-sm hover:bg-glass-stronger"
-    >
-      <span className="flex min-w-0 items-center gap-1.5 text-white/90">
-        <SideMark side={m.side} />
-        <span className="tabular-nums text-white/55">{moveNo(m.ply)}</span>
-        <span className="font-medium">{m.san}</span>
-        {mark ? <MarkChip mark={mark} /> : null}
-      </span>
-      <span className="text-right text-xs tabular-nums text-white/60">
-        {cost
-          ? `gave up ${Math.round(m.loss * 100)} points`
-          : `${who} gave it ${formatShare(m.p)}`}
-      </span>
-    </button>
+    <div>
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-white/45">
+        Game over
+      </p>
+      <h2 className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-white">
+        <span
+          className={`font-bold tabular-nums leading-none ${
+            compact ? 'text-3xl' : 'text-4xl'
+          }`}
+        >
+          {result === '1/2-1/2' ? '½-½' : decided ? result : ''}
+        </span>
+        <span
+          className={`font-semibold ${compact ? 'text-lg' : 'text-xl'} leading-tight`}
+        >
+          {decided
+            ? `${surname(winner?.name) || (result === '1-0' ? 'White' : 'Black')} won`
+            : result === '1/2-1/2'
+              ? 'Draw'
+              : ''}
+        </span>
+      </h2>
+    </div>
   )
 }
 
-/** A finished game: how well Maia read each player, and the moves to look at. */
+/** Back to a finished game's summary, from any other move of it. */
+const SummaryButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="flex w-full shrink-0 items-center justify-center gap-1.5 bg-human-1 px-3 py-2 text-sm font-semibold text-black transition hover:brightness-110"
+  >
+    <span className="material-symbols-outlined !text-[18px]">analytics</span>
+    Game summary
+  </button>
+)
+
+/**
+ * A finished game: how well Maia read each player, its win chances through
+ * the game, and the key moments.
+ */
 const Summary: React.FC<{
   plies: Map<number, LivePly>
   last: number
   white: LivePlayer | undefined
   black: LivePlayer | undefined
-  onPick: (ply: number) => void
-}> = ({ plies, last, white, black, onPick }) => {
-  const sum = useMemo(() => summarise(plies, last), [plies, last])
+  story: Story
+  /** The time control's base, in seconds (what a long think is). */
+  base?: number | null
+  compact?: boolean
+}> = ({ plies, last, white, black, story, base, compact }) => {
+  const sum = useMemo(() => summarise(plies, last, base), [plies, last, base])
   // MaiaGM's game if it read any of it (a position it didn't reach in time keeps Maia's own reading).
   const who = useMemo(
     () =>
@@ -512,11 +539,6 @@ const Summary: React.FC<{
         ? 'MaiaGM'
         : 'Maia',
     [plies],
-  )
-  const heading = (text: string) => (
-    <p className="px-4 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wide text-white/45">
-      {text}
-    </p>
   )
   return (
     <div className="red-scrollbar min-h-0 flex-1 overflow-y-auto pb-2">
@@ -529,22 +551,24 @@ const Summary: React.FC<{
       </div>
       <SummaryRow side="white" player={white} sum={sum.white} />
       <SummaryRow side="black" player={black} sum={sum.black} />
-      {sum.errors.length ? (
-        <>
-          {heading('The costliest moves')}
-          {sum.errors.map((m) => (
-            <MomentRow key={m.ply} m={m} onPick={onPick} cost />
-          ))}
-        </>
-      ) : null}
-      {sum.surprises.length ? (
-        <>
-          {heading(`The moves ${who} expected least`)}
-          {sum.surprises.map((m) => (
-            <MomentRow key={m.ply} m={m} onPick={onPick} who={who} />
-          ))}
-        </>
-      ) : null}
+      <div className={compact ? 'px-2.5' : 'px-4'}>
+        <GlanceChart
+          plies={plies}
+          last={last}
+          moments={sum.moments}
+          story={story}
+          white={white}
+          black={black}
+          who={who}
+        />
+        <KeyMoments
+          moments={sum.moments}
+          story={story}
+          white={white}
+          black={black}
+          who={who}
+        />
+      </div>
     </div>
   )
 }
@@ -559,14 +583,20 @@ export const MovePanel: React.FC<{
   /** The position after the move played from here, once it has been. */
   next: LivePly | undefined
   mover: LivePlayer | undefined
-  /** The game is over and this is its last position: the summary. */
-  ended: boolean
+  /**
+   * The game is over and its summary is up: at the last position, or while a
+   * moment picked from the summary is on the board.
+   */
+  story: Story | null
+  /** The time control's base, in seconds. */
+  base?: number | null
+  /** Back to the summary, when the game is over and another move is up. */
+  onSummary?: () => void
   result: string | undefined
   plies: Map<number, LivePly>
   last: number
   white: LivePlayer | undefined
   black: LivePlayer | undefined
-  onPick: (ply: number) => void
   /** Pointing at a move shows it on the board. */
   onShow: (uci: string | null) => void
   shown: string | null
@@ -575,13 +605,14 @@ export const MovePanel: React.FC<{
   pos,
   next,
   mover,
-  ended,
+  story,
+  base,
+  onSummary,
   result,
   plies,
   last,
   white,
   black,
-  onPick,
   onShow,
   shown,
   className = '',
@@ -589,7 +620,8 @@ export const MovePanel: React.FC<{
   const who = surname(mover?.name) || (pos.side === 'white' ? 'White' : 'Black')
   const gm = (pos.moves_source ?? 'maia') !== 'maia'
   const played = next?.played ?? null
-  const over = ended && !played
+  const over = !!story
+  const final = over && !played
   const mark = feedMark(next?.grade)
   const top = Math.max(0.01, ...pos.moves.map((m) => m.p_elite))
   const risk = pos.blunder_risk
@@ -597,23 +629,18 @@ export const MovePanel: React.FC<{
     <div
       className={`flex min-h-0 flex-col overflow-hidden rounded-md border border-glass-border bg-glass backdrop-blur-md ${className}`}
     >
+      {onSummary ? <SummaryButton onClick={onSummary} /> : null}
       <div className="px-4 pb-2.5 pt-3">
-        <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold leading-6 text-white">
-          {over
-            ? `Game over${
-                result === '1-0'
-                  ? ': White won'
-                  : result === '0-1'
-                    ? ': Black won'
-                    : result === '1/2-1/2'
-                      ? ': a draw'
-                      : ''
-              }`
-            : played
+        {final ? (
+          <ResultHead result={result} white={white} black={black} />
+        ) : (
+          <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold leading-6 text-white">
+            {played
               ? `Here ${who} played ${moveNo(pos.ply + 1)}${played.san}`
               : `What will ${who} play?`}
-          {mark ? <MarkChip mark={mark} size="md" /> : null}
-        </h2>
+            {mark ? <MarkChip mark={mark} size="md" /> : null}
+          </h2>
+        )}
         {played ? (
           <p className="mt-0.5 text-xs text-white/50">
             {gm ? 'MaiaGM' : 'Maia'} gave it{' '}
@@ -641,13 +668,14 @@ export const MovePanel: React.FC<{
         ) : null}
       </div>
 
-      {over ? (
+      {story ? (
         <Summary
           plies={plies}
           last={last}
           white={white}
           black={black}
-          onPick={onPick}
+          story={story}
+          base={base}
         />
       ) : (
         <div className="red-scrollbar min-h-0 flex-1 overflow-y-auto pb-2">
@@ -754,27 +782,34 @@ export const MoveChips: React.FC<{
   /** The position after the move played from here, once it has been. */
   next: LivePly | undefined
   mover: LivePlayer | undefined
-  /** The game is over and this is its last position: the summary. */
-  ended: boolean
+  /**
+   * The game is over and its summary is up: at the last position, or while a
+   * moment picked from the summary is on the board.
+   */
+  story: Story | null
+  /** The time control's base, in seconds. */
+  base?: number | null
+  /** Back to the summary, when the game is over and another move is up. */
+  onSummary?: () => void
   result: string | undefined
   plies: Map<number, LivePly>
   last: number
   white: LivePlayer | undefined
   black: LivePlayer | undefined
-  onPick: (ply: number) => void
   onShow: (uci: string | null) => void
   shown: string | null
 }> = ({
   pos,
   next,
   mover,
-  ended,
+  story,
+  base,
+  onSummary,
   result,
   plies,
   last,
   white,
   black,
-  onPick,
   onShow,
   shown,
 }) => {
@@ -783,7 +818,8 @@ export const MoveChips: React.FC<{
   const gm = (pos.moves_source ?? 'maia') !== 'maia'
   const model = gm ? 'MaiaGM' : 'Maia'
   const played = next?.played ?? null
-  const over = ended && !played
+  const over = !!story
+  const final = over && !played
   const mark = feedMark(next?.grade)
   const top = Math.max(0.01, ...pos.moves.map((m) => m.p_elite))
   const risk = pos.blunder_risk
@@ -795,25 +831,20 @@ export const MoveChips: React.FC<{
   }
   return (
     <div className="overflow-hidden rounded-md border border-glass-border bg-glass">
+      {onSummary ? <SummaryButton onClick={onSummary} /> : null}
       <div className="flex items-center justify-between gap-2 px-2.5 pb-1 pt-1.5">
-        <h2 className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold text-white">
-          <span className="truncate">
-            {over
-              ? `Game over${
-                  result === '1-0'
-                    ? ': White won'
-                    : result === '0-1'
-                      ? ': Black won'
-                      : result === '1/2-1/2'
-                        ? ': a draw'
-                        : ''
-                }`
-              : played
+        {final ? (
+          <ResultHead result={result} white={white} black={black} compact />
+        ) : (
+          <h2 className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold text-white">
+            <span className="truncate">
+              {played
                 ? `Here ${who} played ${moveNo(pos.ply + 1)}${played.san}`
                 : `What will ${who} play?`}
-          </span>
-          {mark ? <MarkChip mark={mark} /> : null}
-        </h2>
+            </span>
+            {mark ? <MarkChip mark={mark} /> : null}
+          </h2>
+        )}
         {over ? null : (
           <div className="flex shrink-0 items-center gap-1.5 text-[10px] text-white/45">
             <span className="text-[12px] font-semibold" style={{ color: MAIA }}>
@@ -851,13 +882,15 @@ export const MoveChips: React.FC<{
           <b className="font-semibold text-white/80">{formatShare(risk)}</b>
         </p>
       ) : null}
-      {over ? (
+      {story ? (
         <Summary
           plies={plies}
           last={last}
           white={white}
           black={black}
-          onPick={onPick}
+          story={story}
+          base={base}
+          compact
         />
       ) : pos.moves.length === 0 ? (
         <p className="px-2.5 pb-2 text-[12px] text-white/45">
