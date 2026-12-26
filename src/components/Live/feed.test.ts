@@ -73,6 +73,16 @@ describe('the live feed, as the pages read it', () => {
       )?.id,
     ).toBe('2')
     expect(currentRound(section([round('1', 'upcoming')]))?.id).toBe('1')
+    // Between rounds: the next one as soon as it has its pairings.
+    expect(
+      currentRound(
+        section([
+          round('1', 'done'),
+          { ...round('2', 'upcoming'), boards: 100 },
+          round('3', 'upcoming'),
+        ]),
+      )?.id,
+    ).toBe('2')
     expect(currentRound(section([]))).toBeUndefined()
 
     const event: LiveEvent = {

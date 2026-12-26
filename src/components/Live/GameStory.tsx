@@ -22,7 +22,12 @@ export interface Story {
 
 const MAIA = 'rgb(254 127 109)'
 const RISK_INK = '#cfc9c4'
-const INK: Record<Side, string> = { white: '#faf9f6', black: '#b3987a' }
+// The bar beside the board's colours: White white, Black dark (a step
+// lighter than the bar's and outlined, so it stands out from the page).
+const INK: Record<Side, string> = { white: '#f1eee9', black: '#4d4748' }
+const EDGE = 'rgba(255,255,255,0.85)'
+/** Text for a side's numbers. */
+const TEXT: Record<Side, string> = { white: '#f1eee9', black: '#cfc9c4' }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`
 
@@ -216,10 +221,10 @@ export const GlanceChart: React.FC<{
   const swatch = (side: Side) => (
     <span className="flex items-center gap-1.5">
       <span
-        className="inline-block h-2.5 w-2.5 rounded-[2px]"
+        className="inline-block h-2.5 w-2.5 rounded-[2px] ring-1 ring-inset ring-white/50"
         style={{ background: INK[side] }}
       />
-      <span style={{ color: INK[side] }}>{names[side]}</span>
+      <span className="text-white/80">{names[side]}</span>
     </span>
   )
 
@@ -243,9 +248,7 @@ export const GlanceChart: React.FC<{
               {moveNo(shown)}
               {sp.played.san}
             </b>{' '}
-            <span style={{ color: INK[moverOf(shown)] }}>
-              {names[moverOf(shown)]}
-            </span>
+            <span className="text-white/70">{names[moverOf(shown)]}</span>
           </span>
         ) : (
           <span className="text-white/40">
@@ -256,7 +259,12 @@ export const GlanceChart: React.FC<{
       {w > 0 ? (
         <svg width={w} height={H + 14} className="block">
           <path d={area('W')} fill={INK.white} fillOpacity={0.95} />
-          <path d={area('B')} fill={INK.black} fillOpacity={0.9} />
+          <path
+            d={area('B')}
+            fill={INK.black}
+            stroke={EDGE}
+            strokeWidth={1.25}
+          />
           {levels.flatMap((v) => [axis(y(v), pct(v)), axis(y(-v), pct(v))])}
           <line
             x1={L}
@@ -323,7 +331,7 @@ export const GlanceChart: React.FC<{
                 x={lx}
                 y={Math.max(11, y(sb.W) - 4)}
                 textAnchor={anchor}
-                fill={INK.white}
+                fill={TEXT.white}
                 {...halo}
               >
                 {pct(sb.W)}
@@ -332,7 +340,7 @@ export const GlanceChart: React.FC<{
                 x={lx}
                 y={Math.min(H - 3, y(-sb.B) + 13)}
                 textAnchor={anchor}
-                fill={INK.black}
+                fill={TEXT.black}
                 {...halo}
               >
                 {pct(sb.B)}
@@ -357,8 +365,8 @@ export const GlanceChart: React.FC<{
           </div>
           <p className="mt-0.5 text-[11px] leading-4 text-white/45">
             A different question: how likely the player to move was to blunder
-            in each position, whoever stood better. A bar is in the colour of
-            the player who had to move.
+            in each position, whoever stood better. A bar is white when White
+            had to move and dark when Black did.
           </p>
           {w > 0 ? (
             <svg width={w} height={rBase + 14} className="mt-1.5 block">
@@ -387,7 +395,9 @@ export const GlanceChart: React.FC<{
                   width={bar}
                   height={rBase - ry(r.risk)}
                   fill={INK[moverOf(r.ply)]}
-                  fillOpacity={shown === null || shown === r.ply ? 1 : 0.6}
+                  stroke={moverOf(r.ply) === 'black' ? EDGE : undefined}
+                  strokeWidth={0.75}
+                  opacity={shown === null || shown === r.ply ? 1 : 0.6}
                 />
               ))}
               {tickRow(rBase + 11)}
@@ -499,7 +509,9 @@ export const KeyMoments: React.FC<{
                 }`}
               >
                 <span
-                  className="relative mt-[5px] h-[11px] w-[11px] shrink-0 rounded-full border-2 border-[#1c1a19]"
+                  className={`relative mt-[5px] h-[11px] w-[11px] shrink-0 rounded-full ${
+                    m.side === 'black' ? 'ring-1 ring-inset ring-white/80' : ''
+                  }`}
                   style={{ background: INK[m.side] }}
                 />
                 <span className="min-w-0 flex-1">
@@ -509,7 +521,7 @@ export const KeyMoments: React.FC<{
                       {m.san}
                     </span>
                     {mark ? <MarkChip mark={mark} /> : null}
-                    <span className="text-xs" style={{ color: INK[m.side] }}>
+                    <span className="text-xs text-white/60">
                       {names[m.side]}
                     </span>
                   </span>

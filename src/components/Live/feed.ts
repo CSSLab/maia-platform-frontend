@@ -364,14 +364,21 @@ export const feedTime = (
 
 /* ---- Reading the feed ---- */
 
-/** The round to open: the one being played, else the last one played, else the first. */
+/**
+ * The round to open: the one being played; else the next one once it has its
+ * pairings; else the last one played; else the first.
+ */
 export const currentRound = (section: LiveSection | undefined) => {
   const rounds = section?.rounds ?? []
-  return (
-    rounds.find((r) => r.status === 'live') ??
-    [...rounds].reverse().find((r) => r.status === 'done') ??
-    rounds[0]
-  )
+  const live = rounds.find((r) => r.status === 'live')
+  if (live) return live
+  let done = -1
+  rounds.forEach((r, i) => {
+    if (r.status === 'done') done = i
+  })
+  const next = rounds[done + 1]
+  if (next && next.status === 'upcoming' && next.boards > 0) return next
+  return rounds[done] ?? rounds[0]
 }
 
 /** The section to open: the first with a round being played, else with any round. */
