@@ -50,11 +50,11 @@ interface Props {
  * piece. The lobby shows many at once, where a chessground each would be
  * heavy.
  */
-export const MiniBoard: React.FC<Props> = ({
+export const MiniBoard: React.FC<Props> = React.memo(function MiniBoard({
   fen,
   lastMove,
   className = '',
-}) => {
+}) {
   const pieces = useMemo(() => fenPieces(fen), [fen])
   const marked =
     lastMove && lastMove.length >= 4
@@ -89,4 +89,4 @@ export const MiniBoard: React.FC<Props> = ({
       ))}
     </div>
   )
-}
+})

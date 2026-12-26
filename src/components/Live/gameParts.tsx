@@ -3,7 +3,7 @@
  * broadcast was: the players and the moves on the left, the board between
  * Maia's bar and Stockfish's in the middle, Maia's moves on the right.
  */
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 
 import { feedMark } from 'src/components/WCh/feed'
 import { MarkChip, fitsLabel, useElementSize } from 'src/components/WCh/ui'
@@ -737,6 +737,287 @@ export const MovePanel: React.FC<{
           ? ` Stockfish searched ${formatNodes(pos.sf_nodes)} nodes here; its choice is in blue.`
           : ''}
       </p>
+    </div>
+  )
+}
+
+/** How many of Maia's moves a phone shows before "all" is asked for. */
+const CHIPS = 6
+
+/**
+ * The move panel on a phone, as the World Championship broadcast had it:
+ * Maia's moves as small chips, three to a row (the move, its chance,
+ * Stockfish's eval after it). A tap shows the move on the board.
+ */
+export const MoveChips: React.FC<{
+  pos: LivePly
+  /** The position after the move played from here, once it has been. */
+  next: LivePly | undefined
+  mover: LivePlayer | undefined
+  /** The game is over and this is its last position: the summary. */
+  ended: boolean
+  result: string | undefined
+  plies: Map<number, LivePly>
+  last: number
+  white: LivePlayer | undefined
+  black: LivePlayer | undefined
+  onPick: (ply: number) => void
+  onShow: (uci: string | null) => void
+  shown: string | null
+}> = ({
+  pos,
+  next,
+  mover,
+  ended,
+  result,
+  plies,
+  last,
+  white,
+  black,
+  onPick,
+  onShow,
+  shown,
+}) => {
+  const [all, setAll] = useState(false)
+  const who = surname(mover?.name) || (pos.side === 'white' ? 'White' : 'Black')
+  const gm = (pos.moves_source ?? 'maia') !== 'maia'
+  const model = gm ? 'MaiaGM' : 'Maia'
+  const played = next?.played ?? null
+  const over = ended && !played
+  const mark = feedMark(next?.grade)
+  const top = Math.max(0.01, ...pos.moves.map((m) => m.p_elite))
+  const risk = pos.blunder_risk
+  let chips = all ? pos.moves : pos.moves.slice(0, CHIPS)
+  // The move played is always among them.
+  if (!all && played && !chips.find((m) => m.uci === played.uci)) {
+    const p = pos.moves.find((m) => m.uci === played.uci)
+    if (p) chips = [...chips.slice(0, CHIPS - 1), p]
+  }
+  return (
+    <div className="overflow-hidden rounded-md border border-glass-border bg-glass">
+      <div className="flex items-center justify-between gap-2 px-2.5 pb-1 pt-1.5">
+        <h2 className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold text-white">
+          <span className="truncate">
+            {over
+              ? `Game over${
+                  result === '1-0'
+                    ? ': White won'
+                    : result === '0-1'
+                      ? ': Black won'
+                      : result === '1/2-1/2'
+                        ? ': a draw'
+                        : ''
+                }`
+              : played
+                ? `Here ${who} played ${moveNo(pos.ply + 1)}${played.san}`
+                : `What will ${who} play?`}
+          </span>
+          {mark ? <MarkChip mark={mark} /> : null}
+        </h2>
+        {over ? null : (
+          <div className="flex shrink-0 items-center gap-1.5 text-[10px] text-white/45">
+            <span className="text-[12px] font-semibold" style={{ color: MAIA }}>
+              {model} %
+            </span>
+            <span style={{ color: ENGINE }}>SF</span>
+            {pos.moves.length > CHIPS ? (
+              <button
+                type="button"
+                onClick={() => setAll((x) => !x)}
+                className="ml-1 text-white/55"
+              >
+                {all ? 'fewer' : `all ${pos.moves.length}`}
+              </button>
+            ) : null}
+          </div>
+        )}
+      </div>
+      {over ? null : played ? (
+        <p className="px-2.5 pb-1 text-[12px] text-white/50">
+          {model} gave it{' '}
+          <b className="font-semibold text-white/80">
+            {formatShare(played.p_elite)}
+          </b>
+          {played.rank_elite === 1
+            ? ', its first choice'
+            : played.rank_elite
+              ? `, its ${ordinal(played.rank_elite)} choice`
+              : ''}
+          .
+        </p>
+      ) : risk != null ? (
+        <p className="px-2.5 pb-1 text-[12px] text-white/50">
+          Chance of a blunder here:{' '}
+          <b className="font-semibold text-white/80">{formatShare(risk)}</b>
+        </p>
+      ) : null}
+      {over ? (
+        <Summary
+          plies={plies}
+          last={last}
+          white={white}
+          black={black}
+          onPick={onPick}
+        />
+      ) : pos.moves.length === 0 ? (
+        <p className="px-2.5 pb-2 text-[12px] text-white/45">
+          Maia is reading the position…
+        </p>
+      ) : (
+        <div className="grid grid-cols-3 gap-1 px-1.5 pb-1.5">
+          {chips.map((m, i) => {
+            const isPlayed = played?.uci === m.uci
+            return (
+              <button
+                key={m.uci}
+                type="button"
+                onClick={() => onShow(shown === m.uci ? null : m.uci)}
+                className={`relative flex h-8 items-center justify-between gap-0.5 overflow-hidden rounded border px-1 pb-0.5 text-left ${
+                  isPlayed
+                    ? 'border-emerald-300/60 bg-emerald-400/[0.10]'
+                    : shown === m.uci
+                      ? 'border-white/25 bg-glass-stronger'
+                      : i === 0
+                        ? 'border-human-1/50 bg-white/[0.03]'
+                        : 'border-white/10 bg-white/[0.03]'
+                }`}
+              >
+                <span className="shrink-0 text-[13px] font-semibold tracking-tight text-white">
+                  {m.san}
+                </span>
+                {/* Maia's % never shrinks; a tight chip clips the eval's end. */}
+                <span className="ml-auto flex min-w-0 items-baseline gap-2 pl-1 tabular-nums">
+                  <span
+                    className="shrink-0 text-[13px] font-semibold"
+                    style={{ color: MAIA }}
+                  >
+                    {formatShare(m.p_elite)}
+                  </span>
+                  <span
+                    className="min-w-0 overflow-hidden whitespace-nowrap font-mono text-[11px] tracking-tight"
+                    style={{
+                      color:
+                        m.uci === pos.sf_best
+                          ? ENGINE
+                          : 'rgba(255,255,255,0.5)',
+                    }}
+                  >
+                    {formatEval(m.sf_cp)}
+                  </span>
+                </span>
+                <span className="absolute inset-x-0 bottom-0 h-[2px] bg-white/[0.06]">
+                  <span
+                    className="block h-full transition-[width] duration-700"
+                    style={{
+                      width: `${(m.p_elite / top) * 100}%`,
+                      background: i === 0 ? MAIA : 'rgb(254 127 109 / 0.6)',
+                    }}
+                  />
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The moves on a phone: one row of chips that scrolls sideways, with a step
+ * button at each end. While the game is on, the chip after the last move
+ * follows it.
+ */
+export const MoveStrip: React.FC<{
+  plies: Map<number, LivePly>
+  last: number
+  /** The ply on the board. */
+  at: number
+  following: boolean
+  over: boolean
+  onPick: (ply: number) => void
+  onFollow: () => void
+}> = ({ plies, last, at, following, over, onPick, onFollow }) => {
+  const ref = useRef<HTMLDivElement>(null)
+  const live = following && !over
+  // Following: the end of the strip; otherwise the move on the board, centred.
+  useEffect(() => {
+    const strip = ref.current
+    if (!strip) return
+    if (live) {
+      strip.scrollLeft = strip.scrollWidth
+      return
+    }
+    const el = strip.querySelector<HTMLElement>('[data-sel="true"]')
+    strip.scrollLeft = el
+      ? el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2
+      : 0
+  }, [at, live, last])
+
+  const moves: number[] = []
+  for (let n = 1; n <= last; n += 1) if (plies.get(n)?.played) moves.push(n)
+  const step = (icon: string, to: number, label: string) => (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={() => onPick(to)}
+      className="flex h-10 w-9 shrink-0 items-center justify-center text-white/70"
+    >
+      <span className="material-symbols-outlined !text-[16px]">{icon}</span>
+    </button>
+  )
+  return (
+    <div className="flex items-center overflow-hidden rounded-md border border-glass-border bg-glass">
+      {step('arrow_back_ios', at - 1, 'Back a move')}
+      <div
+        ref={ref}
+        className="no-scrollbar relative flex flex-1 gap-0.5 overflow-x-auto py-1"
+      >
+        {moves.map((n) => {
+          const played = plies.get(n)?.played
+          const selected = !live && at === n
+          return (
+            <button
+              key={n}
+              type="button"
+              data-sel={selected}
+              onClick={() => onPick(n)}
+              className={`flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[13px] ${
+                selected ? 'bg-white/15 text-white' : 'text-white/80'
+              }`}
+            >
+              {n % 2 === 1 ? (
+                <span className="text-[11px] text-white/40">
+                  {(n + 1) / 2}.
+                </span>
+              ) : null}
+              {played?.san}
+              {played?.rank_elite === 1 ? <MaiaCheck /> : null}
+            </button>
+          )
+        })}
+        {over ? null : (
+          <button
+            type="button"
+            data-sel={live}
+            onClick={onFollow}
+            className={`flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[13px] ${
+              live
+                ? 'bg-rose-500/20 text-white ring-1 ring-inset ring-rose-400/60'
+                : 'text-white/80'
+            }`}
+          >
+            {last % 2 === 0 ? (
+              <span className="text-[11px] text-white/40">{last / 2 + 1}.</span>
+            ) : null}
+            <span className="flex items-center gap-1 text-rose-200">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
+              live
+            </span>
+          </button>
+        )}
+      </div>
+      {step('arrow_forward_ios', at + 1, 'On a move')}
     </div>
   )
 }

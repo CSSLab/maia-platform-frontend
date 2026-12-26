@@ -23,9 +23,11 @@ import {
   EvalBar,
   HumanBar,
   MAIA,
+  MoveChips,
   MoveList,
   MoveListLegend,
   MovePanel,
+  MoveStrip,
   PlayerHalf,
   PlayerRow,
   pointsOf,
@@ -357,16 +359,31 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
               />
             </div>
           </div>
-          <div className="overflow-hidden rounded-md border border-glass-border bg-glass">
-            <Controls at={at} last={last} go={go} />
-          </div>
-          {movePanel('')}
+          <MoveChips
+            pos={pos}
+            next={next}
+            mover={whiteToMove ? manifest?.white : manifest?.black}
+            ended={over && at === last}
+            result={manifest?.result}
+            plies={plies}
+            last={last}
+            white={manifest?.white}
+            black={manifest?.black}
+            onPick={go}
+            onShow={setShown}
+            shown={shown}
+          />
+          <MoveStrip
+            plies={plies}
+            last={last}
+            at={at}
+            following={following}
+            over={over}
+            onPick={go}
+            onFollow={() => setPicked(null)}
+          />
           <div className="h-44 overflow-hidden rounded-md border border-glass-border bg-[#28252a]">
             {chart}
-          </div>
-          <div className="flex flex-col overflow-hidden rounded-md border border-glass-border bg-glass">
-            {moveList('max-h-64')}
-            <MoveListLegend />
           </div>
         </div>
       </main>

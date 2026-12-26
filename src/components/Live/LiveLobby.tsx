@@ -30,7 +30,7 @@ import {
 } from './useLiveFeed'
 
 /** How many boards are drawn: the round's top ones. The rest are a line each. */
-const TOP_CARDS = 4
+const TOP_CARDS = 30
 
 const PlayerLine: React.FC<{
   player: LivePlayer
@@ -41,12 +41,12 @@ const PlayerLine: React.FC<{
   const toMove =
     board.status === 'live' && (board.fen.split(' ')[1] !== 'b') === white
   return (
-    <div className="flex min-w-0 items-baseline justify-between gap-2">
-      <span className="min-w-0 truncate text-sm text-primary">
+    <div className="flex min-w-0 items-baseline justify-between gap-1.5">
+      <span className="min-w-0 truncate text-xs text-primary sm:text-sm">
         {surname(player.name)}
       </span>
       <span
-        className={`shrink-0 text-xs tabular-nums ${
+        className={`shrink-0 text-[11px] tabular-nums sm:text-xs ${
           board.status === 'done'
             ? 'font-semibold text-primary'
             : toMove
@@ -82,7 +82,7 @@ const BoardCard: React.FC<{
   return (
     <Link
       href={href}
-      className="flex flex-col gap-1.5 rounded-lg p-2 transition-colors hover:bg-white/[0.06]"
+      className="flex min-w-0 flex-col gap-1 rounded-lg p-1.5 transition-colors hover:bg-white/[0.06] sm:gap-1.5 sm:p-2"
     >
       <PlayerLine
         player={board.black}
@@ -313,7 +313,7 @@ export const LiveLobby: React.FC<{ eventId: string }> = ({ eventId }) => {
     )
 
   return (
-    <main className="mx-auto w-full max-w-[1280px] px-4 pb-16 pt-6 md:px-6">
+    <main className="mx-auto w-full max-w-[1280px] px-4 pb-16 pt-6 md:px-6 3xl:max-w-[1840px]">
       <h1 className="text-2xl font-semibold tracking-tight text-primary md:text-3xl">
         {event?.name ?? ' '}
       </h1>
@@ -412,7 +412,7 @@ export const LiveLobby: React.FC<{ eventId: string }> = ({ eventId }) => {
           ) : (
             <>
               {top.length > 0 ? (
-                <div className="-mx-2 mb-6 grid grid-cols-2 gap-x-2 gap-y-4 md:grid-cols-4">
+                <div className="-mx-1.5 mb-6 grid grid-cols-3 gap-x-1 gap-y-3 sm:-mx-2 sm:grid-cols-4 sm:gap-x-2 md:grid-cols-5 xl:grid-cols-6 3xl:grid-cols-10">
                   {top.map((b) => (
                     <BoardCard
                       key={b.game_id}
