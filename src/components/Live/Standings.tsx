@@ -11,6 +11,7 @@ import {
   latestRound,
   playerKey,
 } from './table'
+import { Flag } from './players'
 
 /** How many players are listed until all are asked for. */
 const SHOWN = 20
@@ -89,8 +90,9 @@ const Row: React.FC<{
       >
         {player.rank}
       </span>
-      <span className="min-w-0 truncate text-sm text-primary">
-        {fullName(player.name)}
+      <span className="flex min-w-0 items-center gap-2 text-sm text-primary">
+        <Flag player={player} keep />
+        <span className="min-w-0 truncate">{fullName(player.name)}</span>
       </span>
       <span className="text-right text-sm font-semibold tabular-nums text-primary">
         {formatPoints(player.points)}

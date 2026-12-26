@@ -5,6 +5,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 
+import { FlipIcon } from 'src/components/Common/Icons'
 import { feedMark } from 'src/components/WCh/feed'
 import { MarkChip, fitsLabel, useElementSize } from 'src/components/WCh/ui'
 
@@ -20,6 +21,7 @@ import {
   surname,
 } from './feed'
 import { GlanceChart, KeyMoments, Story } from './GameStory'
+import { Flag, Photo } from './players'
 import { SideSummary, summarise } from './summary'
 
 export const MAIA = 'rgb(254 127 109)'
@@ -66,14 +68,18 @@ export const PlayerRow: React.FC<{
   /** The player's place and points in the tournament ("#3 · 8½ pts"). */
   standing?: string
 }> = ({ player, side, clock, active, thinking, points, standing }) => (
-  <div className="px-3 py-2.5">
-    <p className="flex items-center gap-2 text-[15px] font-semibold leading-5 text-white">
-      <SideMark side={side} />
-      <span className="min-w-0 flex-1 truncate">{fullName(player?.name)}</span>
-      {points ? <span className="tabular-nums">{points}</span> : null}
-    </p>
-    <div className="mt-1 flex items-center justify-between gap-2">
-      <p className="flex items-center gap-1.5 text-xs text-white/55">
+  <div className="flex items-center gap-2.5 px-3 py-2.5">
+    <Photo player={player} size={64} />
+    <div className="min-w-0 flex-1">
+      <p className="flex items-center gap-2 text-[15px] font-semibold leading-5 text-white">
+        <SideMark side={side} />
+        <span className="min-w-0 flex-1 truncate">
+          {fullName(player?.name)}
+        </span>
+        {points ? <span className="tabular-nums">{points}</span> : null}
+      </p>
+      <p className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-xs text-white/55">
+        <Flag player={player} />
         {player?.title ? <span>{player.title}</span> : null}
         {player?.rating ? (
           <span className="tabular-nums">{player.rating}</span>
@@ -87,21 +93,21 @@ export const PlayerRow: React.FC<{
           </span>
         ) : null}
       </p>
-      <span
-        className={`rounded-md px-2 py-0.5 font-mono text-[19px] font-semibold tabular-nums leading-6 ${
-          active ? 'bg-emerald-400 text-black' : 'text-white/45'
-        }`}
-      >
-        {formatClock(clock) || '-:--'}
-      </span>
+      <div className="mt-1 flex items-center justify-end gap-2">
+        {active ? (
+          <span className="text-[11px] tabular-nums text-emerald-300">
+            thinking {formatClock(thinking)}
+          </span>
+        ) : null}
+        <span
+          className={`rounded-md px-2 py-0.5 font-mono text-[19px] font-semibold tabular-nums leading-6 ${
+            active ? 'bg-emerald-400 text-black' : 'text-white/45'
+          }`}
+        >
+          {formatClock(clock) || '-:--'}
+        </span>
+      </div>
     </div>
-    <p
-      className={`mt-0.5 h-4 text-right text-[11px] tabular-nums ${
-        active ? 'text-emerald-300' : 'text-transparent'
-      }`}
-    >
-      thinking {formatClock(thinking)}
-    </p>
   </div>
 )
 
@@ -124,10 +130,17 @@ export const PlayerHalf: React.FC<{
         {surname(player?.name)}
         {points ? <span className="ml-1.5 tabular-nums">{points}</span> : null}
       </p>
-      <p className="text-[10px] leading-3 text-white/50">
-        {[player?.title, player?.rating, standing?.replace(' pts', '')]
-          .filter(Boolean)
-          .join(' ')}
+      <p
+        className={`flex items-center gap-1 text-[10px] leading-3 text-white/50 ${
+          alignRight ? 'flex-row-reverse' : ''
+        }`}
+      >
+        <Flag player={player} className="!h-2.5 !w-[15px]" />
+        <span className="truncate">
+          {[player?.title, player?.rating, standing?.replace(' pts', '')]
+            .filter(Boolean)
+            .join(' ')}
+        </span>
       </p>
     </div>
     <span
@@ -318,8 +331,18 @@ export const Controls: React.FC<{
   at: number
   last: number
   go: (ply: number) => void
-}> = ({ at, last, go }) => (
-  <div className="grid grid-cols-4 text-white/70">
+  onFlip: () => void
+}> = ({ at, last, go, onFlip }) => (
+  <div className="grid grid-cols-5 text-white/70">
+    <button
+      type="button"
+      aria-label="Flip the board"
+      title="Flip the board (F)"
+      onClick={onFlip}
+      className="flex h-8 items-center justify-center opacity-70 hover:bg-glass-stronger hover:opacity-100"
+    >
+      {FlipIcon}
+    </button>
     {(
       [
         ['first_page', 0, 'The start'],
@@ -363,11 +386,15 @@ export const ArrowLegend: React.FC<{ third?: string }> = ({ third }) => (
   </div>
 )
 
-/** Maia's chances beside the board: Black's at the top, White's at the bottom. */
-export const HumanBar: React.FC<{ bar: Wdl | null; size?: string }> = ({
-  bar,
-  size = 'var(--board)',
-}) => {
+/**
+ * Maia's chances beside the board: each side's share at its end of the board
+ * (Black's at the top, White's at the bottom, until the board is flipped).
+ */
+export const HumanBar: React.FC<{
+  bar: Wdl | null
+  size?: string
+  flipped?: boolean
+}> = ({ bar, size = 'var(--board)', flipped = false }) => {
   const [ref, { height }] = useElementSize<HTMLDivElement>()
   if (!bar)
     return (
@@ -391,7 +418,9 @@ export const HumanBar: React.FC<{ bar: Wdl | null; size?: string }> = ({
   return (
     <div
       ref={ref}
-      className="flex w-full flex-col overflow-hidden rounded border border-white/25"
+      className={`flex w-full overflow-hidden rounded border border-white/25 ${
+        flipped ? 'flex-col-reverse' : 'flex-col'
+      }`}
       style={{ height: size }}
     >
       {seg(bar[2], 'bg-[#2a2526] text-white', `Black wins ${pct(bar[2])}`)}
@@ -408,24 +437,38 @@ export const EvalBar: React.FC<{
   nodes?: number | null
   size?: string
   compact?: boolean
-}> = ({ cp, mate, nodes, size = 'var(--board)', compact = false }) => {
+  /** White's share at the top, as on a flipped board. */
+  flipped?: boolean
+}> = ({
+  cp,
+  mate,
+  nodes,
+  size = 'var(--board)',
+  compact = false,
+  flipped = false,
+}) => {
   const white = cp == null ? 0.5 : 0.5 + 0.5 * Math.tanh(cp / 300)
   const text = formatEval(cp, mate)
+  const edge = (flipped ? white : 1 - white) * 100
   return (
     <div
-      className="relative flex w-full flex-col justify-end rounded border border-white/10 bg-[#1f2a36]"
+      className={`relative flex w-full flex-col rounded border border-white/10 bg-[#1f2a36] ${
+        flipped ? 'justify-start' : 'justify-end'
+      }`}
       style={{ height: size }}
       title={`Stockfish ${text}${nodes ? `, ${formatNodes(nodes)} nodes` : ''}`}
     >
       <div
-        className="rounded-b bg-engine-2/80 transition-all duration-500"
+        className={`bg-engine-2/80 transition-all duration-500 ${
+          flipped ? 'rounded-t' : 'rounded-b'
+        }`}
         style={{ height: `${white * 100}%` }}
       />
       <div className="absolute inset-x-0 top-1/2 h-px bg-white/25" />
       {text ? (
         <span
           className={`absolute left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded border border-engine-2/60 bg-[#141a21] py-px font-mono ${compact ? 'px-0.5 text-[9px]' : 'px-1 text-[10px]'} font-semibold tabular-nums text-white transition-all duration-500`}
-          style={{ top: `${Math.min(96, Math.max(4, (1 - white) * 100))}%` }}
+          style={{ top: `${Math.min(96, Math.max(4, edge))}%` }}
         >
           {text}
         </span>
@@ -970,7 +1013,8 @@ export const MoveStrip: React.FC<{
   over: boolean
   onPick: (ply: number) => void
   onFollow: () => void
-}> = ({ plies, last, at, following, over, onPick, onFollow }) => {
+  onFlip: () => void
+}> = ({ plies, last, at, following, over, onPick, onFollow, onFlip }) => {
   const ref = useRef<HTMLDivElement>(null)
   const live = following && !over
   // Following: the end of the strip; otherwise the move on the board, centred.
@@ -1001,6 +1045,14 @@ export const MoveStrip: React.FC<{
   )
   return (
     <div className="flex items-center overflow-hidden rounded-md border border-glass-border bg-glass">
+      <button
+        type="button"
+        aria-label="Flip the board"
+        onClick={onFlip}
+        className="flex h-10 w-9 shrink-0 items-center justify-center border-r border-glass-border opacity-70"
+      >
+        {FlipIcon}
+      </button>
       {step('arrow_back_ios', at - 1, 'Back a move')}
       <div
         ref={ref}

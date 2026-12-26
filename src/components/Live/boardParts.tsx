@@ -3,6 +3,7 @@ import React from 'react'
 import Link from 'src/components/Common/Link'
 
 import { LiveBoard, formatEval, resultText, surname } from './feed'
+import { Flag } from './players'
 
 /** Maia's chances as a thin bar: White, draw, Black. */
 export const SlimBar: React.FC<{
@@ -85,13 +86,17 @@ export const GameRow: React.FC<{
   const done = board.status === 'done'
   const name = (white: boolean) => {
     const won = done && board.result === (white ? '1-0' : '0-1')
+    const player = white ? board.white : board.black
     return (
       <span
-        className={`min-w-0 truncate ${white ? 'text-right' : ''} ${
-          done && !won ? 'text-secondary' : 'text-primary'
-        } ${won ? 'font-semibold' : ''}`}
+        className={`flex min-w-0 items-center gap-1.5 ${
+          white ? 'justify-end' : ''
+        } ${done && !won ? 'text-secondary' : 'text-primary'} ${
+          won ? 'font-semibold' : ''
+        }`}
       >
-        {surname((white ? board.white : board.black).name)}
+        <Flag player={player} className="hidden sm:block" />
+        <span className="min-w-0 truncate">{surname(player.name)}</span>
       </span>
     )
   }
