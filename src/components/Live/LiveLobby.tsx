@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
 
 import Link from 'src/components/Common/Link'
@@ -6,6 +6,7 @@ import Link from 'src/components/Common/Link'
 import { GameRow, LiveDot, SlimBar, gamePoints } from './boardParts'
 import { countdownParts, eventStart, shortEventName } from './countdown'
 import {
+  BoardSort,
   LiveBoard,
   LivePlayer,
   LiveRoundRef,
@@ -16,9 +17,11 @@ import {
   feedElapsed,
   formatClock,
   formatEval,
+  formatShare,
   runningClocks,
   sortBoards,
   surname,
+  upsetChance,
 } from './feed'
 import { MiniBoard } from './MiniBoard'
 import { Standings } from './Standings'
@@ -68,12 +71,36 @@ interface Fetched {
   at: number
 }
 
+/** Which games are shown. */
+type Show = 'all' | 'live' | 'done'
+
+const SORTS: [BoardSort, string][] = [
+  ['board', 'Board'],
+  ['rating', 'Rating'],
+  ['upset', 'Upset chance'],
+  ['heat', 'Most action'],
+]
+
+/** An order that follows the games is settled again this often, so the boards don't jump with every move. */
+const REORDER_MS = 15000
+
+/** The number a list sorted by upset chance shows for a game. */
+const upsetNote = (board: LiveBoard) => {
+  const chance = upsetChance(board)
+  if (chance == null || board.status === 'done') return undefined
+  return {
+    text: formatShare(chance),
+    title: "Maia's chance that the lower-rated player wins",
+  }
+}
+
 /** A top board: the two players and their clocks, the position, Maia's bar and the eval. */
 const BoardCard: React.FC<{
   board: LiveBoard
   fetched: Fetched
   href: string
-}> = ({ board, fetched, href }) => {
+  note?: { text: string; title: string }
+}> = ({ board, fetched, href, note }) => {
   const now = useNow(1000)
   const clocks = runningClocks(
     board,
@@ -102,7 +129,14 @@ const BoardCard: React.FC<{
           bar={board.status === 'live' ? board.bar : null}
           className={`flex-1 ${board.status === 'live' ? '' : 'invisible'}`}
         />
-        {board.status === 'live' ? (
+        {note ? (
+          <span
+            className="w-8 shrink-0 text-right text-xs tabular-nums text-human-2"
+            title={note.title}
+          >
+            {note.text}
+          </span>
+        ) : board.status === 'live' ? (
           <span
             className="w-8 shrink-0 text-right text-xs tabular-nums text-engine-2"
             title="Stockfish, from White's side"
@@ -247,6 +281,8 @@ export const LiveLobby: React.FC<{ eventId: string }> = ({ eventId }) => {
   const { status, event } = useLiveEvent(eventId)
   const [query, setQuery] = useState('')
   const [view, setView] = useState<View>('games')
+  const [show, setShow] = useState<Show>('all')
+  const [sort, setSort] = useState<BoardSort>('board')
 
   const pick = (q: string | string[] | undefined) =>
     typeof q === 'string' ? q : undefined
@@ -278,18 +314,41 @@ export const LiveLobby: React.FC<{ eventId: string }> = ({ eventId }) => {
       { shallow: true },
     )
 
-  const boards = useMemo(
-    () => sortBoards(round?.boards ?? [], 'board'),
-    [round],
+  // The order is settled when it is chosen and again every few seconds, not
+  // with every move: sorted by something that changes as the games go, the
+  // boards would otherwise keep changing places.
+  const latest = useRef<LiveBoard[]>([])
+  latest.current = round?.boards ?? []
+  const tick = Math.floor(useNow(REORDER_MS) / REORDER_MS)
+  const count = round?.boards.length ?? 0
+  const order = useMemo(
+    () => sortBoards(latest.current, sort).map((b) => b.game_id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sort, roundRef?.id, count, tick],
   )
+  const boards = useMemo(() => {
+    const byId = new Map((round?.boards ?? []).map((b) => [b.game_id, b]))
+    const placed = order.flatMap((id) => byId.get(id) ?? [])
+    // A game the order hasn't met yet (the round's file changed) goes last.
+    const known = new Set(order)
+    return [
+      ...placed,
+      ...(round?.boards ?? []).filter((b) => !known.has(b.game_id)),
+    ]
+  }, [round, order])
   const searching = query.trim() !== ''
-  const listed = useMemo(
-    () => boards.filter((b) => boardMatches(b, query)),
-    [boards, query],
+  const shown = useMemo(
+    () => (show === 'all' ? boards : boards.filter((b) => b.status === show)),
+    [boards, show],
   )
-  const top = searching ? [] : boards.slice(0, TOP_CARDS)
+  const listed = useMemo(
+    () => shown.filter((b) => boardMatches(b, query)),
+    [shown, query],
+  )
+  const top = searching ? [] : shown.slice(0, TOP_CARDS)
   const live = boards.filter((b) => b.status === 'live').length
   const done = boards.filter((b) => b.status === 'done').length
+  const note = sort === 'upset' ? upsetNote : () => undefined
   const href = (b: LiveBoard) => `/live/${eventId}/${b.game_id}`
   const start = useMemo(() => eventStart(event), [event])
   // Only the sections that have begun, once one has.
@@ -411,6 +470,56 @@ export const LiveLobby: React.FC<{ eventId: string }> = ({ eventId }) => {
             </p>
           ) : (
             <>
+              {boards.length > 0 ? (
+                <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                  <div className="flex overflow-hidden rounded-md border border-white/10">
+                    {(
+                      [
+                        ['all', 'All', boards.length],
+                        ['live', 'Playing', live],
+                        ['done', 'Finished', done],
+                      ] as [Show, string, number][]
+                    ).map(([key, label, n]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setShow(key)}
+                        aria-pressed={show === key}
+                        className={`px-3 py-1 transition-colors ${
+                          show === key
+                            ? 'bg-white/15 text-primary'
+                            : 'text-secondary hover:text-primary'
+                        }`}
+                      >
+                        {label}
+                        <span className="ml-1.5 text-xs tabular-nums text-secondary/70">
+                          {n}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  <label className="flex items-center gap-2 text-secondary">
+                    Sort by
+                    <select
+                      value={sort}
+                      onChange={(e) => setSort(e.target.value as BoardSort)}
+                      className="rounded-md border border-white/10 bg-[#1c1a1b] px-2 py-1 text-sm text-primary focus:border-white/30 focus:outline-none"
+                    >
+                      {SORTS.map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {sort === 'upset' ? (
+                    <span className="text-xs text-secondary/70">
+                      Maia&apos;s chance that the lower-rated player wins
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
               {top.length > 0 ? (
                 <div className="-mx-1.5 mb-6 grid grid-cols-3 gap-x-1 gap-y-3 sm:-mx-2 sm:grid-cols-4 sm:gap-x-2 md:grid-cols-5 xl:grid-cols-6 3xl:grid-cols-10">
                   {top.map((b) => (
@@ -419,31 +528,50 @@ export const LiveLobby: React.FC<{ eventId: string }> = ({ eventId }) => {
                       board={b}
                       fetched={fetched}
                       href={href(b)}
+                      note={note(b)}
                     />
                   ))}
                 </div>
               ) : null}
 
               <h2 className="px-2 pb-2 text-base font-semibold text-primary">
-                {searching ? 'Games' : 'All games'}
+                {searching
+                  ? 'Games'
+                  : show === 'live'
+                    ? 'Games being played'
+                    : show === 'done'
+                      ? 'Finished games'
+                      : 'All games'}
               </h2>
               <div className="flex flex-col">
                 {listed.map((b) => (
-                  <GameRow key={b.game_id} board={b} href={href(b)} />
+                  <GameRow
+                    key={b.game_id}
+                    board={b}
+                    href={href(b)}
+                    note={note(b)}
+                  />
                 ))}
               </div>
               {listed.length === 0 ? (
                 <p className="px-2 py-6 text-sm text-secondary">
                   {boards.length === 0
                     ? 'The pairings appear here once the round is set.'
-                    : 'No game matches.'}
+                    : searching
+                      ? 'No game matches.'
+                      : show === 'live'
+                        ? 'No game is being played.'
+                        : 'No game has finished yet.'}
                 </p>
               ) : null}
 
               <p className="mt-6 px-2 text-[11px] leading-snug text-secondary/70">
                 The bar is Maia&apos;s read of the game between these two
                 players: White&apos;s chances, a draw, Black&apos;s. The number
-                is Stockfish&apos;s eval.
+                is{' '}
+                {sort === 'upset'
+                  ? "Maia's chance that the lower-rated player wins."
+                  : "Stockfish's eval."}
               </p>
             </>
           )}

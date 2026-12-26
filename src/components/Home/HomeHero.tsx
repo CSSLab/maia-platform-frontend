@@ -214,7 +214,8 @@ export const HomeHero: React.FC<Props> = ({ scrollHandler }: Props) => {
                     Watch the World Rapid &amp; Blitz live
                   </span>
                   <span className="text-sm text-black/75">
-                    Every board with Maia&apos;s win chances and predictions
+                    The top 150 boards with Maia&apos;s win chances and
+                    predictions
                   </span>
                 </span>
                 <span className="material-symbols-outlined ml-auto shrink-0 !text-[22px]">

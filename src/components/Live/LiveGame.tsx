@@ -40,6 +40,7 @@ import {
   useLiveStandings,
   useNow,
 } from './useLiveFeed'
+import { Story } from './GameStory'
 import { WinChances } from './WinChances'
 
 /** The chart under the board. */
@@ -138,6 +139,7 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
   useEffect(() => {
     setPicked(null)
     setShown(null)
+    setStoryAt(null)
   }, [gameId])
 
   const last = useMemo(() => Math.max(-1, ...Array.from(plies.keys())), [plies])
@@ -146,6 +148,11 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
   const next = plies.get(at + 1)
   const over = !!manifest?.result && manifest.result !== '*'
   const following = picked == null
+  // A finished game's summary stays up while a moment picked from it is on
+  // the board (the position the move was played in); any other move brings
+  // the move panel back.
+  const [storyAt, setStoryAt] = useState<number | null>(null)
+  const pinned = over && storyAt !== null && at === storyAt - 1
 
   const go = useCallback(
     (n: number) => {
@@ -279,18 +286,38 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
       className={className}
     />
   )
+  const story: Story | null =
+    over && (at === last || pinned)
+      ? {
+          at: pinned ? storyAt : null,
+          onPick: (ply) => {
+            const off = pinned && ply === storyAt
+            setStoryAt(off ? null : ply)
+            go(off ? last : ply - 1)
+          },
+        }
+      : null
+  const onSummary =
+    over && !story
+      ? () => {
+          setStoryAt(null)
+          go(last)
+        }
+      : undefined
+  const base = manifest?.time_control?.base
   const movePanel = (className: string) => (
     <MovePanel
       pos={pos}
       next={next}
       mover={whiteToMove ? manifest?.white : manifest?.black}
-      ended={over && at === last}
+      story={story}
+      base={base}
+      onSummary={onSummary}
       result={manifest?.result}
       plies={plies}
       last={last}
       white={manifest?.white}
       black={manifest?.black}
-      onPick={go}
       onShow={setShown}
       shown={shown}
       className={className}
@@ -363,13 +390,14 @@ export const LiveGame: React.FC<{ eventId: string; gameId: string }> = ({
             pos={pos}
             next={next}
             mover={whiteToMove ? manifest?.white : manifest?.black}
-            ended={over && at === last}
+            story={story}
+            base={base}
+            onSummary={onSummary}
             result={manifest?.result}
             plies={plies}
             last={last}
             white={manifest?.white}
             black={manifest?.black}
-            onPick={go}
             onShow={setShown}
             shown={shown}
           />

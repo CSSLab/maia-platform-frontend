@@ -380,16 +380,49 @@ export const currentSection = (event: LiveEvent | null) =>
   event?.sections.find((s) => s.rounds.length > 0) ??
   event?.sections[0]
 
-export type BoardSort = 'board' | 'heat'
+export type BoardSort = 'board' | 'heat' | 'rating' | 'upset'
+
+/** The two players' average rating; null when either has none. */
+export const averageRating = (board: LiveBoard) =>
+  board.white.rating != null && board.black.rating != null
+    ? (board.white.rating + board.black.rating) / 2
+    : null
+
+/** Ratings closer than this make no favourite, so no upset. */
+export const UPSET_GAP = 50
+
+/**
+ * Maia's chance that the lower-rated player wins (0-1): from its bar while
+ * the game is played or still to come, and 1 or 0 once it is over. Null when
+ * the two are rated within UPSET_GAP of each other, or nothing is known.
+ */
+export const upsetChance = (board: LiveBoard) => {
+  const white = board.white.rating
+  const black = board.black.rating
+  if (white == null || black == null || Math.abs(white - black) < UPSET_GAP)
+    return null
+  const underdogIsWhite = white < black
+  if (board.status === 'done')
+    return board.result === (underdogIsWhite ? '1-0' : '0-1') ? 1 : 0
+  return board.bar ? board.bar[underdogIsWhite ? 0 : 2] : null
+}
 
 /**
  * The lobby's order. By board: as paired. By heat: the games being played
- * first, the most going on first, then the finished and the unstarted.
+ * first, the most going on first, then the finished and the unstarted. By
+ * rating: the highest average first. By upset: the likeliest upset first.
+ * Games the order has no number for come last, as paired.
  */
 export const sortBoards = (boards: LiveBoard[], sort: BoardSort) => {
   const byBoard = (a: LiveBoard, b: LiveBoard) =>
     (a.board ?? 1e9) - (b.board ?? 1e9)
   if (sort === 'board') return [...boards].sort(byBoard)
+  if (sort === 'rating' || sort === 'upset') {
+    const value = sort === 'rating' ? averageRating : upsetChance
+    return [...boards].sort(
+      (a, b) => (value(b) ?? -1) - (value(a) ?? -1) || byBoard(a, b),
+    )
+  }
   const rank = (b: LiveBoard) =>
     b.status === 'live' ? 0 : b.status === 'done' ? 1 : 2
   return [...boards].sort(
