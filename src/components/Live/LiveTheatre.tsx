@@ -35,6 +35,7 @@ import { Story } from './GameStory'
 import { Flag } from './players'
 import {
   CARD,
+  currentLink,
   EVENT_STREAMS,
   Frame,
   StreamSource,
@@ -618,7 +619,8 @@ interface StreamChoice {
 const useStream = (eventId: string) => {
   const key = `maia-live-stream:${eventId}`
   // The event's first broadcast, shown until the viewer says otherwise.
-  const official = EVENT_STREAMS[eventId]?.[0]?.link ?? ''
+  const sources = EVENT_STREAMS[eventId] ?? NO_SOURCES
+  const official = sources[0]?.link ?? ''
   const [choice, setChoice] = useState<StreamChoice>({
     link: official,
     on: official !== '',
@@ -627,11 +629,14 @@ const useStream = (eventId: string) => {
     try {
       const kept = JSON.parse(window.localStorage.getItem(key) ?? 'null')
       if (kept && typeof kept.link === 'string')
-        setChoice({ link: kept.link || official, on: kept.on === true })
+        setChoice({
+          link: currentLink(sources, kept.link) || official,
+          on: kept.on === true,
+        })
     } catch {
       // Nothing kept, or nowhere to keep it: the event's own broadcast.
     }
-  }, [key, official])
+  }, [key, official, sources])
   const save = useCallback(
     (next: StreamChoice) => {
       setChoice(next)
