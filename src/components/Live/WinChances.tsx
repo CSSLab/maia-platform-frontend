@@ -21,6 +21,9 @@ const MUTED = '#b7aeb3'
 /** A live game's chart is at least this many plies wide, so an opening isn't stretched. */
 const MIN_SPAN = 40
 
+/** The chart's width from which the legend has room for Stockfish's reading. */
+const LEGEND_FROM = 500
+
 const clamp = (v: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(v, hi))
 
@@ -128,16 +131,16 @@ export const WinChances: React.FC<Props> = ({
               ))}
             </>
           ) : null}
-          <span
-            className="hidden items-center gap-1 sm:flex"
-            style={{ color: ENGINE }}
-          >
-            <span
-              className="inline-block h-0.5 w-3"
-              style={{ background: ENGINE }}
-            />
-            Stockfish {formatEval(focused?.sf_eval_cp, focused?.sf_mate)}
-          </span>
+          {/* Only where the line has room for it (a wide chart). */}
+          {w >= LEGEND_FROM ? (
+            <span className="flex items-center gap-1" style={{ color: ENGINE }}>
+              <span
+                className="inline-block h-0.5 w-3"
+                style={{ background: ENGINE }}
+              />
+              Stockfish {formatEval(focused?.sf_eval_cp, focused?.sf_mate)}
+            </span>
+          ) : null}
         </span>
       </div>
       <div ref={ref} className="relative min-h-0 flex-1 tabular-nums">
