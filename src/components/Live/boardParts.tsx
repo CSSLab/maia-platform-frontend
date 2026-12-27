@@ -2,8 +2,19 @@ import React from 'react'
 
 import Link from 'src/components/Common/Link'
 
-import { LiveBoard, formatEval, resultText, surname } from './feed'
+import {
+  LiveBoard,
+  LivePlayer,
+  feedElapsed,
+  formatClock,
+  formatEval,
+  resultText,
+  runningClocks,
+  surname,
+} from './feed'
+import { MiniBoard } from './MiniBoard'
 import { Flag } from './players'
+import { useNow } from './useLiveFeed'
 
 /** Maia's chances as a thin bar: White, draw, Black. */
 export const SlimBar: React.FC<{
@@ -144,6 +155,116 @@ export const GameRow: React.FC<{
             : ''}
         </span>
       )}
+    </Link>
+  )
+}
+
+const PlayerLine: React.FC<{
+  player: LivePlayer
+  white: boolean
+  board: LiveBoard
+  clock: number | null
+}> = ({ player, white, board, clock }) => {
+  const toMove =
+    board.status === 'live' && (board.fen.split(' ')[1] !== 'b') === white
+  return (
+    <div className="flex min-w-0 items-baseline justify-between gap-1.5">
+      <span className="flex min-w-0 items-center gap-1.5 text-sm text-primary">
+        <Flag player={player} className="self-center" />
+        <span className="min-w-0 truncate">{surname(player.name)}</span>
+      </span>
+      <span
+        className={`shrink-0 text-xs tabular-nums ${
+          board.status === 'done'
+            ? 'font-semibold text-primary'
+            : toMove
+              ? 'text-primary'
+              : 'text-secondary/70'
+        }`}
+      >
+        {board.status === 'done'
+          ? gamePoints(board.result, white)
+          : formatClock(clock)}
+      </span>
+    </div>
+  )
+}
+
+/** When the round's file was fetched: by the feed's clock and by ours. */
+export interface Fetched {
+  asOf: number
+  at: number
+}
+
+/**
+ * A board drawn small: the two players and their clocks, the position,
+ * Maia's bar and the eval. A link to the game, or with `onPick` a button.
+ */
+export const BoardCard: React.FC<{
+  board: LiveBoard
+  fetched: Fetched
+  href?: string
+  onPick?: () => void
+  title?: string
+  note?: { text: string; title: string }
+}> = ({ board, fetched, href, onPick, title, note }) => {
+  const now = useNow(1000)
+  const clocks = runningClocks(
+    board,
+    feedElapsed(board.moved_utc, fetched.asOf, fetched.at, now),
+  )
+  const frame =
+    'flex min-w-0 flex-col gap-1 rounded-lg p-1.5 transition-colors hover:bg-white/[0.06] sm:gap-1.5 sm:p-2'
+  const body = (
+    <>
+      <PlayerLine
+        player={board.black}
+        white={false}
+        board={board}
+        clock={clocks.black}
+      />
+      <MiniBoard fen={board.fen} lastMove={board.last?.uci} />
+      <PlayerLine
+        player={board.white}
+        white
+        board={board}
+        clock={clocks.white}
+      />
+      <div className="flex h-4 items-center gap-2">
+        <SlimBar
+          bar={board.status === 'live' ? board.bar : null}
+          className={`flex-1 ${board.status === 'live' ? '' : 'invisible'}`}
+        />
+        {note ? (
+          <span
+            className="w-8 shrink-0 text-right text-xs tabular-nums text-human-2"
+            title={note.title}
+          >
+            {note.text}
+          </span>
+        ) : board.status === 'live' ? (
+          <span
+            className="w-8 shrink-0 text-right text-xs tabular-nums text-engine-2"
+            title="Stockfish, from White's side"
+          >
+            {formatEval(board.sf_cp, board.sf_mate)}
+          </span>
+        ) : null}
+      </div>
+    </>
+  )
+  return onPick ? (
+    <button
+      type="button"
+      onClick={onPick}
+      title={title}
+      className={`w-full text-left ${frame}`}
+    >
+      {body}
+    </button>
+  ) : (
+    <Link href={href ?? '#'} title={title} className={frame}>
+      {body}
     </Link>
   )
 }

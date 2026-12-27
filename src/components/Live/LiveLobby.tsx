@@ -3,27 +3,21 @@ import { useRouter } from 'next/router'
 
 import Link from 'src/components/Common/Link'
 
-import { GameRow, LiveDot, SlimBar, gamePoints } from './boardParts'
+import { BoardCard, GameRow, LiveDot } from './boardParts'
 import { countdownParts, eventStart, shortEventName } from './countdown'
 import {
   BoardSort,
   LiveBoard,
-  LivePlayer,
   LiveRoundRef,
   LiveSection,
   boardMatches,
   currentRound,
   currentSection,
-  feedElapsed,
-  formatClock,
-  formatEval,
   formatShare,
-  runningClocks,
   sortBoards,
   surname,
   upsetChance,
 } from './feed'
-import { MiniBoard } from './MiniBoard'
 import { Standings } from './Standings'
 import {
   useLiveEvent,
@@ -31,47 +25,12 @@ import {
   useLiveStandings,
   useNow,
 } from './useLiveFeed'
-import { Flag } from './players'
 
 /** How many boards are drawn: the round's top ones. The rest are a line each. */
 const TOP_CARDS = 30
 
-const PlayerLine: React.FC<{
-  player: LivePlayer
-  white: boolean
-  board: LiveBoard
-  clock: number | null
-}> = ({ player, white, board, clock }) => {
-  const toMove =
-    board.status === 'live' && (board.fen.split(' ')[1] !== 'b') === white
-  return (
-    <div className="flex min-w-0 items-baseline justify-between gap-1.5">
-      <span className="flex min-w-0 items-center gap-1.5 text-sm text-primary">
-        <Flag player={player} className="self-center" />
-        <span className="min-w-0 truncate">{surname(player.name)}</span>
-      </span>
-      <span
-        className={`shrink-0 text-xs tabular-nums ${
-          board.status === 'done'
-            ? 'font-semibold text-primary'
-            : toMove
-              ? 'text-primary'
-              : 'text-secondary/70'
-        }`}
-      >
-        {board.status === 'done'
-          ? gamePoints(board.result, white)
-          : formatClock(clock)}
-      </span>
-    </div>
-  )
-}
-
-/** When the round's file was fetched: by the feed's clock and by ours. */
-interface Fetched {
-  asOf: number
-  at: number
-}
+/** The boards the theatre opens with (its own default when the list is the round's in order). */
+const THEATRE_BOARDS = 5
 
 /** Which games are shown. */
 type Show = 'all' | 'live' | 'done'
@@ -94,61 +53,6 @@ const upsetNote = (board: LiveBoard) => {
     text: formatShare(chance),
     title: "Maia's chance that the lower-rated player wins",
   }
-}
-
-/** A top board: the two players and their clocks, the position, Maia's bar and the eval. */
-const BoardCard: React.FC<{
-  board: LiveBoard
-  fetched: Fetched
-  href: string
-  note?: { text: string; title: string }
-}> = ({ board, fetched, href, note }) => {
-  const now = useNow(1000)
-  const clocks = runningClocks(
-    board,
-    feedElapsed(board.moved_utc, fetched.asOf, fetched.at, now),
-  )
-  return (
-    <Link
-      href={href}
-      className="flex min-w-0 flex-col gap-1 rounded-lg p-1.5 transition-colors hover:bg-white/[0.06] sm:gap-1.5 sm:p-2"
-    >
-      <PlayerLine
-        player={board.black}
-        white={false}
-        board={board}
-        clock={clocks.black}
-      />
-      <MiniBoard fen={board.fen} lastMove={board.last?.uci} />
-      <PlayerLine
-        player={board.white}
-        white
-        board={board}
-        clock={clocks.white}
-      />
-      <div className="flex h-4 items-center gap-2">
-        <SlimBar
-          bar={board.status === 'live' ? board.bar : null}
-          className={`flex-1 ${board.status === 'live' ? '' : 'invisible'}`}
-        />
-        {note ? (
-          <span
-            className="w-8 shrink-0 text-right text-xs tabular-nums text-human-2"
-            title={note.title}
-          >
-            {note.text}
-          </span>
-        ) : board.status === 'live' ? (
-          <span
-            className="w-8 shrink-0 text-right text-xs tabular-nums text-engine-2"
-            title="Stockfish, from White's side"
-          >
-            {formatEval(board.sf_cp, board.sf_mate)}
-          </span>
-        ) : null}
-      </div>
-    </Link>
-  )
 }
 
 /** When a round starts, in the reader's own time: "11:05", or "Sat 11:05" on another day. */
@@ -352,6 +256,24 @@ export const LiveLobby: React.FC<{ eventId: string }> = ({ eventId }) => {
   const done = boards.filter((b) => b.status === 'done').length
   const note = sort === 'upset' ? upsetNote : () => undefined
   const href = (b: LiveBoard) => `/live/${eventId}/${b.game_id}`
+  // The theatre opens on the round the page is on, and on the boards at the
+  // top of the list when the list isn't simply the round's in order.
+  const theatre = (() => {
+    const q = new URLSearchParams()
+    const [s, r] = [pick(router.query.section), pick(router.query.round)]
+    if (s) q.set('section', s)
+    if (r) q.set('round', r)
+    if (sort !== 'board' || show !== 'all')
+      q.set(
+        'boards',
+        shown
+          .slice(0, THEATRE_BOARDS)
+          .map((b) => b.game_id)
+          .join(','),
+      )
+    const text = q.toString().replace(/%2C/g, ',')
+    return `/live/${eventId}/theatre${text ? `?${text}` : ''}`
+  })()
   const start = useMemo(() => eventStart(event), [event])
   // Only the sections that have begun, once one has.
   const started = (event?.sections ?? []).filter((s) => s.rounds.length > 0)
@@ -519,6 +441,16 @@ export const LiveLobby: React.FC<{ eventId: string }> = ({ eventId }) => {
                       Maia&apos;s chance that the lower-rated player wins
                     </span>
                   ) : null}
+                  <Link
+                    href={theatre}
+                    title="One board large, the others small beside it"
+                    className="ml-auto flex items-center gap-1.5 rounded-md border border-white/10 px-3 py-1 text-secondary transition-colors hover:text-primary"
+                  >
+                    <span className="material-symbols-outlined !text-base">
+                      theaters
+                    </span>
+                    Theatre mode
+                  </Link>
                 </div>
               ) : null}
 
