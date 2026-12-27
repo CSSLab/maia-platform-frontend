@@ -216,28 +216,165 @@ export const fitCards = (
 
 /** What a small board's card has around its board, and between cards. */
 export const CARD = { padW: 16, padH: 90, gap: 4, most: 300 }
+/** A small board is no larger than this under a stream, which it shares the wall with. */
+const MOST_UNDER_STREAM = 240
 /** Under the stream: the row that switches it, and the gap to the boards. */
 const UNDER_STREAM = 34 + 12
 
+/** The wall: its width, the stream's (0 without one), and the small boards' grid. */
+export interface Wall {
+  width: number
+  videoW: number
+  cols: number
+  side: number
+}
+
+const cardsWidth = (cols: number, side: number) =>
+  cols * (side + CARD.padW) + (cols - 1) * CARD.gap
+
 /**
- * The wall's layout in a box `w` by `h`: the stream's width (16:9, as wide
- * as the box unless that leaves the small boards under two fifths of the
- * height), then the `n` small boards fitted in what is left.
+ * The wall for `n` small boards in at most `maxW` by `h`. With a stream it
+ * is one block, the stream as wide as the wall and the boards under it: of
+ * the widths that fit, the one that leaves the boards and the stream the
+ * largest together (a wider wall is a larger stream over smaller boards).
+ * Without one, the boards as large as the box allows.
  */
-export const wallLayout = (
+export const wallFor = (
+  maxW: number,
+  h: number,
+  n: number,
+  stream: boolean,
+): Wall => {
+  const { gap, padW, padH, most } = CARD
+  if (!stream) {
+    if (n === 0) return { width: 0, videoW: 0, cols: 1, side: 0 }
+    const fit = fitCards(n, maxW, h, gap, padW, padH, most)
+    return { width: cardsWidth(fit.cols, fit.side), videoW: 0, ...fit }
+  }
+  if (n === 0) {
+    const videoW = Math.floor(
+      Math.max(0, Math.min(maxW, ((h - UNDER_STREAM) * 16) / 9)),
+    )
+    return { width: videoW, videoW, cols: 1, side: 0 }
+  }
+  let best: (Wall & { score: number }) | null = null
+  for (let w = Math.min(320, maxW); w <= maxW; w += 2) {
+    const boxH = h - (w * 9) / 16 - UNDER_STREAM
+    const fit = fitCards(n, w, boxH, gap, padW, padH, MOST_UNDER_STREAM)
+    if (fit.side < 56) continue
+    const score = fit.side * Math.sqrt(w)
+    if (!best || score >= best.score)
+      best = { score, width: w, videoW: w, ...fit }
+  }
+  if (best) {
+    const { width, videoW, cols, side } = best
+    return { width, videoW, cols, side }
+  }
+  // Too little room for both: the stream alone.
+  return wallFor(maxW, h, 0, true)
+}
+
+/** The sizes of the theatre's parts around the main board, in a wide window. */
+export interface Frame {
+  /** Above the theatre's row and under it: the site's header, the page's line. */
+  top: number
+  /** The page's own padding, left and right together. */
+  pad: number
+  /** Between the main board's side and the wall. */
+  gap: number
+  /** The two bars beside the board, with their gaps. */
+  bars: number
+  /** Around the board with Maia's moves and the chart under it. */
+  underAround: number
+  /** Around the board with only the chart under it (the moves beside it). */
+  besideAround: number
+  /** The moves' panel beside the board: its least and most width, and its gap. */
+  panelMin: number
+  panelMax: number
+  panelGap: number
+}
+
+export interface TheatreLayout {
+  /** Maia's moves under the main board, or in a panel beside it. */
+  moves: 'under' | 'beside'
+  board: number
+  /** The panel's width; 0 when the moves are under the board. */
+  panel: number
+  /** The height of the row. */
+  height: number
+  wall: Wall
+}
+
+/**
+ * A wide window's theatre: the wall first, as large as the height lets its
+ * stream and boards be, then the main board's side in what is left across.
+ * Where that is enough for a panel beside the board without the board
+ * coming out much smaller (or would be with the wall a little narrower),
+ * Maia's moves go in the panel and the board has the height they took;
+ * otherwise they stay under the board.
+ */
+export const theatreLayout = (
   w: number,
   h: number,
   n: number,
   stream: boolean,
-) => {
-  if (w <= 0 || h <= 0) return { videoW: 0, cols: 1, side: 0 }
-  const reserve = n > 0 ? Math.min(340, Math.max(240, h * 0.4)) : 0
-  const videoH = stream
-    ? Math.max(0, Math.min((w * 9) / 16, h - reserve - UNDER_STREAM))
-    : 0
-  const boxH = h - (stream ? videoH + UNDER_STREAM : 0)
-  return {
-    videoW: Math.floor((videoH * 16) / 9),
-    ...fitCards(n, w, boxH, CARD.gap, CARD.padW, CARD.padH, CARD.most),
+  frame: Frame,
+): TheatreLayout => {
+  const height = h - frame.top
+  const usable = w - frame.pad - frame.gap
+  const underMost = Math.max(280, height - frame.underAround)
+  const widest = wallFor(
+    Math.max(320, usable - underMost - frame.bars),
+    height,
+    n,
+    stream,
+  )
+  // Boards alone are as happy in a narrower wall, stacked: one that leaves
+  // the main board its full height, where they come out nearly as large.
+  const stacked = stream
+    ? null
+    : wallFor(
+        usable -
+          (height - frame.besideAround) -
+          frame.bars -
+          frame.panelGap -
+          frame.panelMin,
+        height,
+        n,
+        false,
+      )
+  const wall =
+    stacked && stacked.side >= 0.8 * widest.side && stacked.side > 0
+      ? stacked
+      : widest
+  const besideIn = (wall: Wall): TheatreLayout => {
+    const rest = usable - wall.width - frame.bars - frame.panelGap
+    const board = Math.floor(
+      Math.min(height - frame.besideAround, rest - frame.panelMin),
+    )
+    return {
+      moves: 'beside',
+      board,
+      panel: Math.floor(Math.min(frame.panelMax, rest - board)),
+      height,
+      wall,
+    }
   }
+  const under = Math.max(
+    280,
+    Math.min(underMost, usable - wall.width - frame.bars),
+  )
+  // Beside the wall as it is, when the board comes out no smaller for it.
+  const beside = besideIn(wall)
+  if (beside.board >= under) return beside
+  // Or beside a somewhat narrower wall, the board as large as under it.
+  const narrower = wallFor(
+    usable - underMost - frame.bars - frame.panelGap - frame.panelMin,
+    height,
+    n,
+    stream,
+  )
+  if (narrower.width >= 0.8 * wall.width && narrower.width > 0)
+    return besideIn(narrower)
+  return { moves: 'under', board: Math.floor(under), panel: 0, height, wall }
 }

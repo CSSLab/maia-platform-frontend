@@ -5,7 +5,7 @@ import type { Key } from 'chessground/types'
 
 import Link from 'src/components/Common/Link'
 import { feedBar } from 'src/components/WCh/feed'
-import { WchBoard, useElementSize } from 'src/components/WCh/ui'
+import { WchBoard } from 'src/components/WCh/ui'
 
 import { BoardCard, Fetched, LiveDot } from './boardParts'
 import {
@@ -27,6 +27,7 @@ import {
   HumanBar,
   MAIA,
   MoveChips,
+  MovePanel,
   PlayerStrip,
   pointsOf,
 } from './gameParts'
@@ -35,19 +36,20 @@ import { Flag } from './players'
 import {
   CARD,
   EVENT_STREAMS,
+  Frame,
   StreamSource,
   makeMain,
   promote,
   screenIds,
   streamEmbed,
+  theatreLayout,
   toggleScreen,
-  wallLayout,
 } from './theatre'
 import { useLiveEvent, useLiveGame, useLiveRound, useNow } from './useLiveFeed'
 import { WinChances } from './WinChances'
 
 /** The boards on screen when none is chosen: the round's first ones. */
-const FIRST = 5
+const FIRST = 4
 /** The most boards on screen at once, the main one among them. */
 const MOST = 13
 
@@ -67,21 +69,27 @@ const MOVES_H = 132
  */
 const AROUND = 28 + 2 * 36 + MOVES_H + 112 + 5 * 8
 
-// --board: the main board's side. Sided: what the window leaves under the
-// site's header and this page's own line, less the rows around the board;
-// across, never so wide that the wall beside it is left under 480px.
+/** The sizes around the main board that a wide window is laid out by. */
+const FRAME: Frame = {
+  // The site's header, this page's own line, and a little under the row.
+  top: 70 + 48 + 8,
+  pad: 2 * 24,
+  gap: 24,
+  bars: 2 * BAR,
+  underAround: AROUND,
+  // The board's line, the players' rows, the chart (130 at least), the gaps.
+  besideAround: 28 + 2 * 36 + 130 + 4 * 8,
+  panelMin: 300,
+  panelMax: 380,
+  panelGap: 12,
+}
+
+// --board: the main board's side. In one column, the window's width; in a
+// wide window the page sets it (and --avail-h, the row's height) itself,
+// from the window's size.
 const SIZE_CSS = `
 .theatre-root {
   --board: min(calc(100vw - ${16 + 2 * BAR}px), 560px);
-}
-@media (min-width: ${SIDED_FROM}px) {
-  .theatre-root {
-    --avail-h: calc(100vh - ${70 + 48 + 8}px);
-    --board: max(280px, min(
-      calc(var(--avail-h) - ${AROUND}px),
-      calc(100vw - ${48 + 2 * BAR + 24 + 480}px)
-    ));
-  }
 }`
 
 /** Chrome's way to frame a page that has not opted in, on a site that asks for it. */
@@ -90,17 +98,20 @@ const UNCREDENTIALED = { credentialless: '' } as object
 const pick = (q: string | string[] | undefined) =>
   typeof q === 'string' && q ? q : undefined
 
-/** Whether the window matches; null until we know. */
-const useMedia = (query: string) => {
-  const [matches, setMatches] = useState<boolean | null>(null)
+/** The window's size (the page's width without a scrollbar); null until we know. */
+const useViewport = () => {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null)
   useEffect(() => {
-    const media = window.matchMedia(query)
-    const read = () => setMatches(media.matches)
+    const read = () =>
+      setSize({
+        w: document.documentElement.clientWidth,
+        h: window.innerHeight,
+      })
     read()
-    media.addEventListener('change', read)
-    return () => media.removeEventListener('change', read)
-  }, [query])
-  return matches
+    window.addEventListener('resize', read)
+    return () => window.removeEventListener('resize', read)
+  }, [])
+  return size
 }
 
 const arrow = (uci: string, brush: string): DrawShape => ({
@@ -124,7 +135,9 @@ const Stage: React.FC<{
   fetched: Fetched
   /** Beside the wall (a column as tall as the window allows), not above it. */
   sided: boolean
-}> = ({ eventId, board, fetched, sided }) => {
+  /** The width of a panel for Maia's moves beside the board; 0 puts them under it. */
+  panel: number
+}> = ({ eventId, board, fetched, sided, panel }) => {
   const game = useLiveGame(eventId, board.game_id)
   // The game before this one is still held for a moment after a switch.
   const mine = game.manifest?.game_id === board.game_id
@@ -307,106 +320,132 @@ const Stage: React.FC<{
     <section
       id="theatre-stage"
       aria-label="The main board"
-      className="flex shrink-0 flex-col gap-2"
-      style={{
-        width: `calc(var(--board) + ${2 * BAR}px)`,
-        ...(sided ? { height: 'var(--avail-h)' } : {}),
-      }}
+      className="flex shrink-0"
+      style={{ gap: FRAME.panelGap }}
     >
-      <div className="grid h-7 shrink-0 items-center gap-2" style={columns}>
-        {label('Maia', 'Win %', MAIA)}
-        <div className="flex min-w-0 items-center gap-3">
-          <h2 className="shrink-0 text-sm font-semibold text-primary">
-            {board.board != null ? `Board ${board.board}` : 'Main board'}
-          </h2>
-          {over ? (
-            <span className="shrink-0 rounded bg-white/10 px-2 py-0.5 text-base font-semibold tabular-nums text-white">
-              {resultText(result)}
-            </span>
-          ) : null}
-          {onSummary ? (
-            // Here, not over Maia's moves, whose box keeps one height.
-            <button
-              type="button"
-              onClick={onSummary}
-              className="flex shrink-0 items-center gap-1 rounded bg-human-1 px-2 py-0.5 text-xs font-semibold text-black transition hover:brightness-110"
-            >
-              <span className="material-symbols-outlined !text-sm">
-                analytics
-              </span>
-              Summary
-            </button>
-          ) : null}
-          {over ? null : !following ? (
-            <button
-              type="button"
-              onClick={() => go(last)}
-              className="shrink-0 rounded bg-rose-500/20 px-2 py-0.5 text-xs font-semibold text-rose-100 transition-colors hover:bg-rose-500/35"
-            >
-              Back to live
-            </button>
-          ) : board.status === 'live' ? (
-            <LiveDot />
+      {panel ? (
+        <div
+          className="flex min-h-0 shrink-0 flex-col"
+          style={{ width: panel, height: 'var(--avail-h)' }}
+        >
+          {moves ? (
+            <MovePanel
+              {...moves}
+              onSummary={onSummary}
+              className="min-h-0 flex-1"
+            />
           ) : (
-            <span className="shrink-0 text-xs text-secondary">Not started</span>
+            waiting
           )}
-          <Link
-            href={`/live/${eventId}/${board.game_id}`}
-            className="ml-auto flex shrink-0 items-center gap-1 text-sm text-secondary transition-colors hover:text-primary"
-          >
-            Open the game
-            <span className="material-symbols-outlined !text-base">
-              arrow_forward
-            </span>
-          </Link>
         </div>
-        {label('SF', 'Eval', ENGINE)}
-      </div>
-      <div className="shrink-0">{strip('black')}</div>
-      <div className="grid shrink-0 items-stretch gap-2" style={columns}>
-        {bar || board.status === 'live' ? <HumanBar bar={bar} /> : <span />}
-        <WchBoard
-          fen={pos?.fen ?? board.fen}
-          lastMove={pos ? pos.played?.uci : board.last?.uci}
-          shapes={shapes}
-          coordinates={false}
-        />
-        {pos || board.status === 'live' ? (
-          <EvalBar
-            cp={pos ? pos.sf_eval_cp : board.sf_cp}
-            mate={pos ? pos.sf_mate : board.sf_mate}
-            nodes={pos?.sf_nodes}
+      ) : null}
+      <div
+        className="flex shrink-0 flex-col gap-2"
+        style={{
+          width: `calc(var(--board) + ${2 * BAR}px)`,
+          ...(sided ? { height: 'var(--avail-h)' } : {}),
+        }}
+      >
+        <div className="grid h-7 shrink-0 items-center gap-2" style={columns}>
+          {label('Maia', 'Win %', MAIA)}
+          <div className="flex min-w-0 items-center gap-3">
+            <h2 className="shrink-0 text-sm font-semibold text-primary">
+              {board.board != null ? `Board ${board.board}` : 'Main board'}
+            </h2>
+            {over ? (
+              <span className="shrink-0 rounded bg-white/10 px-2 py-0.5 text-base font-semibold tabular-nums text-white">
+                {resultText(result)}
+              </span>
+            ) : null}
+            {onSummary && !panel ? (
+              // Here, not over Maia's moves, whose box keeps one height.
+              <button
+                type="button"
+                onClick={onSummary}
+                className="flex shrink-0 items-center gap-1 rounded bg-human-1 px-2 py-0.5 text-xs font-semibold text-black transition hover:brightness-110"
+              >
+                <span className="material-symbols-outlined !text-sm">
+                  analytics
+                </span>
+                Summary
+              </button>
+            ) : null}
+            {over ? null : !following ? (
+              <button
+                type="button"
+                onClick={() => go(last)}
+                className="shrink-0 rounded bg-rose-500/20 px-2 py-0.5 text-xs font-semibold text-rose-100 transition-colors hover:bg-rose-500/35"
+              >
+                Back to live
+              </button>
+            ) : board.status === 'live' ? (
+              <LiveDot />
+            ) : (
+              <span className="shrink-0 text-xs text-secondary">
+                Not started
+              </span>
+            )}
+            <Link
+              href={`/live/${eventId}/${board.game_id}`}
+              className="ml-auto flex min-w-0 items-center gap-1 text-sm text-secondary transition-colors hover:text-primary"
+            >
+              <span className="truncate">Open the game</span>
+              <span className="material-symbols-outlined shrink-0 !text-base">
+                arrow_forward
+              </span>
+            </Link>
+          </div>
+          {label('SF', 'Eval', ENGINE)}
+        </div>
+        <div className="shrink-0">{strip('black')}</div>
+        <div className="grid shrink-0 items-stretch gap-2" style={columns}>
+          {bar || board.status === 'live' ? <HumanBar bar={bar} /> : <span />}
+          <WchBoard
+            fen={pos?.fen ?? board.fen}
+            lastMove={pos ? pos.played?.uci : board.last?.uci}
+            shapes={shapes}
+            coordinates={false}
           />
+          {pos || board.status === 'live' ? (
+            <EvalBar
+              cp={pos ? pos.sf_eval_cp : board.sf_cp}
+              mate={pos ? pos.sf_mate : board.sf_mate}
+              nodes={pos?.sf_nodes}
+            />
+          ) : (
+            <span />
+          )}
+        </div>
+        <div className="shrink-0">{strip('white')}</div>
+        {panel ? (
+          // The moves are beside the board: under it, the win chances alone.
+          chart('max-h-[220px] min-h-0 flex-1')
+        ) : !moves ? (
+          waiting
+        ) : !sided ? (
+          <>
+            <div
+              className="flex flex-col [&>div]:flex-1"
+              style={summary ? undefined : { minHeight: MOVES_H }}
+            >
+              <MoveChips {...moves} />
+            </div>
+            {summary ? null : chart('h-44')}
+          </>
         ) : (
-          <span />
+          <>
+            <div
+              className={`overflow-y-auto rounded-md ${
+                summary ? 'min-h-0 flex-1' : 'shrink-0 [&>div]:min-h-full'
+              }`}
+              style={summary ? undefined : { height: MOVES_H }}
+            >
+              <MoveChips {...moves} />
+            </div>
+            {summary ? null : chart('min-h-0 flex-1')}
+          </>
         )}
       </div>
-      <div className="shrink-0">{strip('white')}</div>
-      {!moves ? (
-        waiting
-      ) : !sided ? (
-        <>
-          <div
-            className="flex flex-col [&>div]:flex-1"
-            style={summary ? undefined : { minHeight: MOVES_H }}
-          >
-            <MoveChips {...moves} />
-          </div>
-          {summary ? null : chart('h-44')}
-        </>
-      ) : (
-        <>
-          <div
-            className={`overflow-y-auto rounded-md ${
-              summary ? 'min-h-0 flex-1' : 'shrink-0 [&>div]:min-h-full'
-            }`}
-            style={summary ? undefined : { height: MOVES_H }}
-          >
-            <MoveChips {...moves} />
-          </div>
-          {summary ? null : chart('min-h-0 flex-1')}
-        </>
-      )}
     </section>
   )
 }
@@ -744,8 +783,7 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
   const { status, event } = useLiveEvent(eventId)
   const [picking, setPicking] = useState(false)
   const [stream, saveStream] = useStream(eventId)
-  const sided = useMedia(`(min-width: ${SIDED_FROM}px)`)
-  const [wallRef, wallBox] = useElementSize<HTMLDivElement>()
+  const viewport = useViewport()
 
   const sectionAsked = pick(router.query.section)
   const roundAsked = pick(router.query.round)
@@ -841,12 +879,13 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
 
   const main = byId.get(ids[0] ?? '')
   const small = ids.slice(1).flatMap((id) => byId.get(id) ?? [])
-  const wall = wallLayout(
-    wallBox.width,
-    wallBox.height,
-    small.length,
-    stream.on,
-  )
+  // A wide window is laid out from its size: the wall, then the main board
+  // beside it. Null in a narrow one (a single column) and until we know.
+  const layout =
+    viewport && viewport.w >= SIDED_FROM
+      ? theatreLayout(viewport.w, viewport.h, small.length, stream.on, FRAME)
+      : null
+  const sided = viewport ? layout !== null : null
   const alone = 'Only this board is on screen. Add others with Choose boards.'
   const playing = all.filter((b) => b.status === 'live').length
   const lobby = `/live/${eventId}${
@@ -896,7 +935,17 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
     on ? 'bg-white/15 text-primary' : 'text-secondary hover:text-primary'
 
   return (
-    <main className="theatre-root mx-auto w-full px-2 pb-10 lg:px-6 lg:pb-2">
+    <main
+      className="theatre-root mx-auto w-full px-2 pb-10 lg:px-6 lg:pb-2"
+      style={
+        layout
+          ? ({
+              '--board': `${layout.board}px`,
+              '--avail-h': `${layout.height}px`,
+            } as React.CSSProperties)
+          : undefined
+      }
+    >
       <style>{SIZE_CSS}</style>
       <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 py-2">
         <Link
@@ -982,7 +1031,14 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
               : 'The pairings appear here once the round is set.'}
         </p>
       ) : (
-        <div className="flex flex-col items-center gap-4 lg:flex-row lg:items-start lg:gap-6">
+        <div
+          className={
+            layout
+              ? 'flex items-start justify-center'
+              : 'flex flex-col items-center gap-4'
+          }
+          style={layout ? { gap: FRAME.gap } : undefined}
+        >
           {/* On a narrow screen the stream is the first thing on the page. */}
           {stream.on && sided === false ? (
             <div className="w-full max-w-[560px]">{streamSlot}</div>
@@ -993,25 +1049,25 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
             board={main}
             fetched={fetched}
             sided={sided === true}
+            panel={layout?.panel ?? 0}
           />
-          {sided ? (
-            // The wall: the stream, and under it the small boards, each as
-            // large as the room left allows.
+          {layout ? (
+            // The wall: the stream and, under it and as wide, the small
+            // boards.
             <div
-              ref={wallRef}
-              className="flex min-w-0 flex-1 flex-col items-center gap-3"
-              style={{ height: 'var(--avail-h)' }}
+              className="flex shrink-0 flex-col items-center gap-3"
+              style={{ width: layout.wall.width, height: layout.height }}
             >
-              {stream.on && wall.videoW > 0 ? (
-                <div style={{ width: wall.videoW }}>{streamSlot}</div>
+              {stream.on && layout.wall.videoW > 0 ? (
+                <div style={{ width: layout.wall.videoW }}>{streamSlot}</div>
               ) : null}
               {small.length > 0 ? (
                 <div
                   className="grid justify-center"
                   style={{
                     gap: CARD.gap,
-                    gridTemplateColumns: `repeat(${wall.cols}, ${wall.side + CARD.padW}px)`,
-                    visibility: wall.side > 0 ? undefined : 'hidden',
+                    gridTemplateColumns: `repeat(${layout.wall.cols}, ${layout.wall.side + CARD.padW}px)`,
+                    visibility: layout.wall.side > 0 ? undefined : 'hidden',
                   }}
                 >
                   {small.map((b, i) => (
@@ -1020,8 +1076,8 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
                     </div>
                   ))}
                 </div>
-              ) : (
-                <p className="px-1 text-sm text-secondary">{alone}</p>
+              ) : stream.on ? null : (
+                <p className="w-60 px-1 text-sm text-secondary">{alone}</p>
               )}
             </div>
           ) : small.length > 0 ? (
