@@ -1,5 +1,6 @@
 import {
   CARD,
+  currentLink,
   EVENT_STREAMS,
   fitCards,
   makeMain,
@@ -54,6 +55,28 @@ describe('a pasted stream link', () => {
       expect(new Set(sources.map((s) => s.name)).size).toBe(sources.length)
       expect(new Set(sources.map((s) => s.link)).size).toBe(sources.length)
     }
+  })
+
+  it("gives today's link to a viewer who kept one the broadcast had before", () => {
+    const sources = [
+      {
+        name: 'A',
+        link: 'https://youtu.be/new',
+        was: ['https://youtu.be/old'],
+      },
+      { name: 'B', link: 'https://youtu.be/b' },
+    ]
+    expect(currentLink(sources, 'https://youtu.be/old')).toBe(
+      'https://youtu.be/new',
+    )
+    expect(currentLink(sources, 'https://youtu.be/b')).toBe(
+      'https://youtu.be/b',
+    )
+    expect(currentLink(sources, 'https://youtu.be/mine')).toBe(
+      'https://youtu.be/mine',
+    )
+    for (const sources of Object.values(EVENT_STREAMS))
+      for (const { link, was } of sources) expect(was ?? []).not.toContain(link)
   })
 
   it('knows a Twitch channel and a Twitch video, and names the page to Twitch', () => {

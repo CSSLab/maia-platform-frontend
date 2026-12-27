@@ -109,19 +109,25 @@ export const streamEmbed = (link: string, host: string): StreamEmbed | null => {
 export interface StreamSource {
   name: string
   link: string
+  /** The links it had before: a viewer who kept one is shown today's. */
+  was?: string[]
 }
 
 /**
  * The broadcasts offered beside an event's boards, each a channel (the
- * player shows its newest live stream). The first is shown until the viewer
- * picks another, or pastes a link of their own.
+ * player shows its newest live stream) or one video. The first is shown
+ * until the viewer picks another, or pastes a link of their own.
  */
 export const EVENT_STREAMS: Record<string, StreamSource[]> = {
   'wrb-2026': [
     {
-      // FIDE's channel, as fide.com links it.
+      // FIDE's commentary show for the day (27 December). Its channel also
+      // streams a camera on each top board and lists those first, so the
+      // channel's newest live stream is a board camera: this is the show
+      // itself, a new video each day.
       name: 'FIDE',
-      link: 'https://www.youtube.com/channel/UC9B47GnzCRFHTT1BIBWvStQ',
+      link: 'https://www.youtube.com/watch?v=Ns6UZ07gCu8',
+      was: ['https://www.youtube.com/channel/UC9B47GnzCRFHTT1BIBWvStQ'],
     },
     {
       // Chess.com's channel for the events it covers.
@@ -139,6 +145,10 @@ export const EVENT_STREAMS: Record<string, StreamSource[]> = {
     },
   ],
 }
+
+/** The link a viewer kept, or today's when it is one a broadcast had before. */
+export const currentLink = (sources: StreamSource[], kept: string) =>
+  sources.find((source) => source.was?.includes(kept))?.link ?? kept
 
 /*
  * The boards on screen, as the address keeps them: the game ids in order,
