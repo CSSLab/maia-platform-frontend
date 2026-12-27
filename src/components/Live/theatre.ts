@@ -132,6 +132,11 @@ export const EVENT_STREAMS: Record<string, StreamSource[]> = {
       name: 'ChessBase India',
       link: 'https://www.youtube.com/channel/UCIsEhwBMPkRHsEgqYAPQHsA',
     },
+    {
+      // Chess.com's Indian channel, which follows the Indian players.
+      name: 'Chess.com India',
+      link: 'https://www.youtube.com/channel/UCnqNvZFw6EuigqlaiIunMWg',
+    },
   ],
 }
 
@@ -214,8 +219,12 @@ export const fitCards = (
   return best
 }
 
-/** What a small board's card has around its board, and between cards. */
-export const CARD = { padW: 16, padH: 90, gap: 4, most: 300 }
+/**
+ * What a small board's card has around its board, and between cards.
+ * `barsH` is what Maia's and Stockfish's bars under a board in play add to
+ * `padH`.
+ */
+export const CARD = { padW: 16, padH: 90, barsH: 16, gap: 4, most: 300 }
 /** A small board is no larger than this under a stream, which it shares the wall with. */
 const MOST_UNDER_STREAM = 240
 /**
@@ -223,7 +232,7 @@ const MOST_UNDER_STREAM = 240
  * choose), over the small boards: its height and the gap under it. It is
  * one line where the wall is at least `ROW_FITS` wide, two below that.
  */
-const ROW_FITS = 580
+const ROW_FITS = 660
 const rowUnder = (w: number) => (w >= ROW_FITS ? 34 : 68) + 12
 
 /** The wall: its width, the stream's (0 without one), and the small boards' grid. */
@@ -250,8 +259,10 @@ export const wallFor = (
   h: number,
   n: number,
   stream: boolean,
+  /** What a card has over and under its board. */
+  padH = CARD.padH,
 ): Wall => {
-  const { gap, padW, padH, most } = CARD
+  const { gap, padW, most } = CARD
   if (!stream) {
     // Wide enough for the row of controls, where there is the room.
     const least = Math.max(0, Math.min(maxW, ROW_FITS))
@@ -283,7 +294,7 @@ export const wallFor = (
     return { width, videoW, cols, side }
   }
   // Too little room for both: the stream alone.
-  return wallFor(maxW, h, 0, true)
+  return wallFor(maxW, h, 0, true, padH)
 }
 
 /** The sizes of the theatre's parts around the main board, in a wide window. */
@@ -304,6 +315,10 @@ export interface Frame {
   panelMin: number
   panelMax: number
   panelGap: number
+  /** How far under the row's top the wall begins. */
+  wallDrop: number
+  /** What a small board's card has over and under its board (`CARD.padH` if not given). */
+  cardH?: number
 }
 
 export interface TheatreLayout {
@@ -314,6 +329,8 @@ export interface TheatreLayout {
   panel: number
   /** The height of the row. */
   height: number
+  /** The wall's height: the row's, less how far under its top it begins. */
+  wallHeight: number
   wall: Wall
 }
 
@@ -333,13 +350,16 @@ export const theatreLayout = (
   frame: Frame,
 ): TheatreLayout => {
   const height = h - frame.top
+  const wallHeight = height - frame.wallDrop
+  const cardH = frame.cardH ?? CARD.padH
   const usable = w - frame.pad - frame.gap
   const underMost = Math.max(280, height - frame.underAround)
   const widest = wallFor(
     Math.max(320, usable - underMost - frame.bars),
-    height,
+    wallHeight,
     n,
     stream,
+    cardH,
   )
   // Boards alone are as happy in a narrower wall, stacked: one that leaves
   // the main board its full height, where they come out nearly as large.
@@ -351,9 +371,10 @@ export const theatreLayout = (
           frame.bars -
           frame.panelGap -
           frame.panelMin,
-        height,
+        wallHeight,
         n,
         false,
+        cardH,
       )
   const wall =
     stacked && stacked.side >= 0.8 * widest.side && stacked.side > 0
@@ -369,6 +390,7 @@ export const theatreLayout = (
       board,
       panel: Math.floor(Math.min(frame.panelMax, rest - board)),
       height,
+      wallHeight,
       wall,
     }
   }
@@ -382,11 +404,19 @@ export const theatreLayout = (
   // Or beside a somewhat narrower wall, the board as large as under it.
   const narrower = wallFor(
     usable - underMost - frame.bars - frame.panelGap - frame.panelMin,
-    height,
+    wallHeight,
     n,
     stream,
+    cardH,
   )
   if (narrower.width >= 0.8 * wall.width && narrower.width > 0)
     return besideIn(narrower)
-  return { moves: 'under', board: Math.floor(under), panel: 0, height, wall }
+  return {
+    moves: 'under',
+    board: Math.floor(under),
+    panel: 0,
+    height,
+    wallHeight,
+    wall,
+  }
 }

@@ -196,9 +196,85 @@ export interface Fetched {
   at: number
 }
 
+/** The name at the left end of a small board's bar. */
+const barName = 'w-7 shrink-0 text-[10px] font-semibold leading-none'
+
+/**
+ * Maia's chances across a small board, as the bar beside a large one reads:
+ * White's share, the draw's, Black's, each with its number where it fits.
+ */
+const MaiaStrip: React.FC<{ bar: LiveBoard['bar'] }> = ({ bar }) => {
+  const pct = (v: number) => `${Math.round(v * 100)}%`
+  const seg = (v: number, cls: string, grow = false) => (
+    <div
+      className={`flex items-center justify-center overflow-hidden text-[9px] font-bold tabular-nums leading-none transition-[width] duration-500 ease-out ${
+        grow ? 'min-w-0 flex-1' : 'shrink-0'
+      } ${cls}`}
+      style={grow ? undefined : { width: `${v * 100}%` }}
+    >
+      {v >= 0.14 ? Math.round(v * 100) : ''}
+    </div>
+  )
+  return (
+    <div className="flex h-3.5 items-center">
+      <span className={`${barName} text-human-2`}>Maia</span>
+      {bar ? (
+        <div
+          className="flex h-full min-w-0 flex-1 overflow-hidden rounded-sm border border-white/25"
+          title={`Maia: White wins ${pct(bar[0])}, draw ${pct(bar[1])}, Black wins ${pct(bar[2])}`}
+        >
+          {seg(bar[0], 'bg-[#f1eee9] text-black')}
+          {/* The draw's share is what is left between the two. */}
+          {seg(bar[1], 'bg-[#8f8a88] text-black', true)}
+          {seg(bar[2], 'bg-[#2a2526] text-white')}
+        </div>
+      ) : (
+        <div
+          className="h-full min-w-0 flex-1 rounded-sm border border-white/15 bg-white/[0.04]"
+          title="Maia is reading the position"
+        />
+      )}
+    </div>
+  )
+}
+
+/** Stockfish's eval across a small board: White's share from the left. */
+const EvalStrip: React.FC<{
+  cp: number | null | undefined
+  mate: number | null | undefined
+}> = ({ cp, mate }) => {
+  const white = cp == null ? 0.5 : 0.5 + 0.5 * Math.tanh(cp / 300)
+  const text = formatEval(cp, mate)
+  return (
+    <div className="flex h-3.5 items-center">
+      <span className={`${barName} text-engine-2`}>SF</span>
+      <div
+        className="relative h-full min-w-0 flex-1 rounded-sm border border-white/10 bg-[#1f2a36]"
+        title={`Stockfish ${text}, from White's side`}
+      >
+        <div
+          className="h-full rounded-l-sm bg-engine-2/80 transition-[width] duration-500 ease-out"
+          style={{ width: `${white * 100}%` }}
+        />
+        <div className="absolute inset-y-0 left-1/2 w-px bg-white/25" />
+        {text ? (
+          <span
+            className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-sm border border-engine-2/60 bg-[#141a21] px-0.5 font-mono text-[9px] font-semibold tabular-nums leading-[10px] text-white transition-[left] duration-500 ease-out"
+            style={{ left: `${Math.min(86, Math.max(14, white * 100))}%` }}
+          >
+            {text}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
 /**
  * A board drawn small: the two players and their clocks, the position,
  * Maia's bar and the eval. A link to the game, or with `onPick` a button.
+ * With `bars`, under a game in play are Maia's bar and Stockfish's, each
+ * by name (and the room for them is kept under any other).
  */
 export const BoardCard: React.FC<{
   board: LiveBoard
@@ -207,7 +283,8 @@ export const BoardCard: React.FC<{
   onPick?: () => void
   title?: string
   note?: { text: string; title: string }
-}> = ({ board, fetched, href, onPick, title, note }) => {
+  bars?: boolean
+}> = ({ board, fetched, href, onPick, title, note, bars = false }) => {
   const now = useNow(1000)
   const clocks = runningClocks(
     board,
@@ -230,27 +307,38 @@ export const BoardCard: React.FC<{
         board={board}
         clock={clocks.white}
       />
-      <div className="flex h-4 items-center gap-2">
-        <SlimBar
-          bar={board.status === 'live' ? board.bar : null}
-          className={`flex-1 ${board.status === 'live' ? '' : 'invisible'}`}
-        />
-        {note ? (
-          <span
-            className="w-8 shrink-0 text-right text-xs tabular-nums text-human-2"
-            title={note.title}
-          >
-            {note.text}
-          </span>
-        ) : board.status === 'live' ? (
-          <span
-            className="w-8 shrink-0 text-right text-xs tabular-nums text-engine-2"
-            title="Stockfish, from White's side"
-          >
-            {formatEval(board.sf_cp, board.sf_mate)}
-          </span>
-        ) : null}
-      </div>
+      {bars ? (
+        <div className="flex h-8 flex-col justify-between">
+          {board.status === 'live' ? (
+            <>
+              <MaiaStrip bar={board.bar} />
+              <EvalStrip cp={board.sf_cp} mate={board.sf_mate} />
+            </>
+          ) : null}
+        </div>
+      ) : (
+        <div className="flex h-4 items-center gap-2">
+          <SlimBar
+            bar={board.status === 'live' ? board.bar : null}
+            className={`flex-1 ${board.status === 'live' ? '' : 'invisible'}`}
+          />
+          {note ? (
+            <span
+              className="w-8 shrink-0 text-right text-xs tabular-nums text-human-2"
+              title={note.title}
+            >
+              {note.text}
+            </span>
+          ) : board.status === 'live' ? (
+            <span
+              className="w-8 shrink-0 text-right text-xs tabular-nums text-engine-2"
+              title="Stockfish, from White's side"
+            >
+              {formatEval(board.sf_cp, board.sf_mate)}
+            </span>
+          ) : null}
+        </div>
+      )}
     </>
   )
   return onPick ? (
