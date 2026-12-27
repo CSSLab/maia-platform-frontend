@@ -41,6 +41,15 @@ export interface AvailableMove {
   promotion?: string
 }
 
+/**
+ * A premove that came due while move confirmation is on (a setting): the
+ * move, and the position it is to be played in. It waits to be confirmed.
+ */
+export interface HeldPremove {
+  uci: string
+  fen: string
+}
+
 export interface QueuedPremove {
   from: string
   to: string

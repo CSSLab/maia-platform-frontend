@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { Chess } from 'chess.ts'
-import { PlayGameConfig, QueuedPremove } from 'src/types'
+import { HeldPremove, PlayGameConfig, QueuedPremove } from 'src/types'
 import { useStats } from 'src/hooks/useStats'
 import { usePlayController } from 'src/hooks/usePlayController'
 import { fetchPlayPlayerStats, forgetPlayPlayerStats } from 'src/api'
@@ -15,6 +15,7 @@ import { reportMaiaMoveFailed } from 'src/components/Common/maiaMoveFailedToast'
 import { useSound } from 'src/hooks/useSound'
 import { safeUpdateRating } from 'src/lib/ratingUtils'
 import { UnfinishedGame } from 'src/lib/unfinishedGame'
+import { getUserSettings } from 'src/lib/settings'
 
 const playStatsLoader = async () => {
   const stats = await fetchPlayPlayerStats()
@@ -50,6 +51,7 @@ export const useVsMaiaPlayController = (
   const [queuedPremove, setQueuedPremove] = useState<QueuedPremove | null>(null)
   const queuedPremoveRef = useRef<QueuedPremove | null>(null)
   const [premoveResetKey, setPremoveResetKey] = useState(0)
+  const [heldPremove, setHeldPremove] = useState<HeldPremove | null>(null)
 
   const clearPremove = useCallback(() => {
     if (!queuedPremoveRef.current) {
@@ -111,6 +113,8 @@ export const useVsMaiaPlayController = (
       incrementStats(1, game.winner == playGameConfig.player ? 1 : 0)
     },
     // A queued premove is played as soon as Maia's move is on the board.
+    // With move confirmation on (a setting, read as the move comes due), it
+    // is shown on the board instead, to be confirmed like any other move.
     onShown: (game, afterMaia) => {
       if (!afterMaia) return
       const legalPremoveUci =
@@ -122,7 +126,11 @@ export const useVsMaiaPlayController = (
       }
       if (legalPremoveUci) {
         const isPremoveCapture = !!afterMaia.get(legalPremoveUci.slice(2, 4))
-        server.sendMove(legalPremoveUci, 0)
+        if (getUserSettings().moveConfirmation) {
+          setHeldPremove({ uci: legalPremoveUci, fen: afterMaia.fen() })
+        } else {
+          server.sendMove(legalPremoveUci, 0)
+        }
         setTimeout(
           () => playMoveSound(isPremoveCapture),
           PREMOVE_SOUND_DELAY_MS,
@@ -185,6 +193,7 @@ export const useVsMaiaPlayController = (
     declineResignOffer: () => server.answerResignOffer(false),
     premovesEnabled: true,
     queuedPremove,
+    heldPremove,
     setPremove,
     clearPremove,
     premoveResetKey,

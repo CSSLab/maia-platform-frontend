@@ -1,6 +1,7 @@
 import React from 'react'
 import { motion } from 'framer-motion'
 import { SoundSettings } from './SoundSettings'
+import { GameplaySettings } from './GameplaySettings'
 import { ChessboardSettings } from './ChessboardSettings'
 import { MaiaModelSettings } from './MaiaModelSettings'
 
@@ -67,10 +68,13 @@ export const SettingsPage: React.FC = () => {
 
       {/* Two-column layout */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-4 lg:gap-6">
-        {/* Left column: Sound + Model */}
+        {/* Left column: Sound + Gameplay + Model */}
         <div className="flex flex-col gap-4 md:gap-6">
           <motion.div variants={itemVariants}>
             <SoundSettings />
+          </motion.div>
+          <motion.div variants={itemVariants}>
+            <GameplaySettings />
           </motion.div>
           <motion.div variants={itemVariants}>
             <MaiaModelSettings />

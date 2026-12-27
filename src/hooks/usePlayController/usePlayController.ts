@@ -1,6 +1,6 @@
 import { Color, Check, GameTree, Termination, PlayGameConfig } from 'src/types'
 import { AllStats } from '../useStats'
-import { PlayedGame, QueuedPremove } from 'src/types/play'
+import { HeldPremove, PlayedGame, QueuedPremove } from 'src/types/play'
 import { Chess, Piece, SQUARES } from 'chess.ts'
 import { useTreeController } from '../useTreeController'
 import { usePlayGameTracking } from './usePlayGameTracking'
@@ -348,6 +348,7 @@ export const usePlayController = (
   }
 
   const queuedPremove = null as QueuedPremove | null
+  const heldPremove = null as HeldPremove | null
   const setPremove = (_from: string, _to: string) => {
     return
   }
@@ -405,6 +406,7 @@ export const usePlayController = (
     updateClockForColor,
     premovesEnabled: false,
     queuedPremove,
+    heldPremove,
     setPremove,
     clearPremove,
     premoveResetKey: 0,

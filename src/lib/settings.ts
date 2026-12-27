@@ -1,5 +1,7 @@
 export interface UserSettings {
   soundEnabled: boolean
+  /** In a game, a move is held until the player confirms it. */
+  moveConfirmation: boolean
   chessboardTheme:
     | 'brown'
     | 'blue'
@@ -34,8 +36,9 @@ export interface UserSettings {
 
 const SETTINGS_KEY = 'maia-user-settings'
 
-const DEFAULT_SETTINGS: UserSettings = {
+export const DEFAULT_SETTINGS: UserSettings = {
   soundEnabled: true,
+  moveConfirmation: false,
   chessboardTheme: 'brown',
 }
 

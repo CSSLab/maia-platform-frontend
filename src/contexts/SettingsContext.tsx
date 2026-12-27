@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import {
+  DEFAULT_SETTINGS,
   getUserSettings,
   saveUserSettings,
   UserSettings,
@@ -9,6 +10,7 @@ import { trackSettingChanged } from 'src/lib/analytics'
 // The name each setting is reported under.
 const REPORTED_AS = {
   soundEnabled: 'sound',
+  moveConfirmation: 'move_confirmation',
   chessboardTheme: 'board_theme',
 } as const
 
@@ -73,12 +75,8 @@ export const SettingsProvider: React.FC<Props> = ({ children }) => {
   }
 
   const resetSettings = () => {
-    const defaultSettings: UserSettings = {
-      soundEnabled: true,
-      chessboardTheme: 'brown',
-    }
-    setSettings(defaultSettings)
-    saveUserSettings(defaultSettings)
+    setSettings(DEFAULT_SETTINGS)
+    saveUserSettings(DEFAULT_SETTINGS)
   }
 
   // Sync with localStorage changes from other tabs

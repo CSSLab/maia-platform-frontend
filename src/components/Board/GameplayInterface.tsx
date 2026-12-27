@@ -14,6 +14,8 @@ import { useUnload } from 'src/hooks/useUnload'
 import { trackLeaveGamePromptAnswered } from 'src/lib/analytics'
 import { LEAVE_GAME_ABORT, leaveGameDestination } from 'src/lib/leaveGame'
 import { useRouter } from 'next/router'
+import { Chess } from 'chess.ts'
+import { useSettings } from 'src/contexts/SettingsContext'
 import type { DrawShape } from 'chessground/draw'
 import {
   useCallback,
@@ -84,6 +86,7 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
     premovesEnabled,
     setPremove,
     clearPremove,
+    heldPremove,
     premoveResetKey,
     practice,
   } = useContext(PlayControllerContext)
@@ -100,6 +103,76 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
     setPromotionFromTo(null)
   }, [game.id])
 
+  // With move confirmation on (a setting), a move made on the board waits
+  // here, shown on the board, until the player confirms it or calls it off.
+  // So does a premove that came due (heldPremove, from the controller). The
+  // move is kept with the position it is for, and is only on show there.
+  const { settings } = useSettings()
+  const [pending, setPending] = useState<{ uci: string; fen: string } | null>(
+    null,
+  )
+  const pendingMove =
+    pending && !game.termination && pending.fen === currentNode?.fen
+      ? pending.uci
+      : null
+  const playMove = useCallback(
+    (moveUci: string) => {
+      if (settings.moveConfirmation) {
+        setPending({ uci: moveUci, fen: currentNode.fen })
+      } else {
+        makePlayerMove(moveUci)
+      }
+    },
+    [settings.moveConfirmation, makePlayerMove, currentNode],
+  )
+  // It lapses when the position on show becomes another or the game ends (on
+  // time, say, while the player was deciding).
+  useEffect(() => {
+    setPending((held) =>
+      held && !game.termination && held.fen === currentNode?.fen ? held : null,
+    )
+  }, [game.id, game.termination, currentNode])
+  // After the above: a premove can come due in the same update as the move
+  // it answers.
+  useEffect(() => {
+    if (heldPremove) setPending(heldPremove)
+  }, [heldPremove])
+  const confirmPendingMove = useCallback(() => {
+    if (!pendingMove) return
+    setPending(null)
+    makePlayerMove(pendingMove)
+  }, [pendingMove, makePlayerMove])
+  const cancelPendingMove = useCallback(() => setPending(null), [])
+  const pendingSan = useMemo(() => {
+    if (!pendingMove || !currentNode?.fen) return null
+    return (
+      new Chess(currentNode.fen).move({
+        from: pendingMove.slice(0, 2),
+        to: pendingMove.slice(2, 4),
+        promotion: pendingMove[4] as 'q' | 'r' | 'b' | 'n' | undefined,
+      })?.san ?? null
+    )
+  }, [pendingMove, currentNode])
+  // Enter confirms and Escape calls off, unless a button or a field has the
+  // keyboard (Enter then presses that).
+  useEffect(() => {
+    if (!pendingMove) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        cancelPendingMove()
+      } else if (
+        event.key === 'Enter' &&
+        !(event.target as HTMLElement | null)?.closest?.(
+          'button, a, input, textarea, select',
+        )
+      ) {
+        confirmPendingMove()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [pendingMove, confirmPendingMove, cancelPendingMove])
+
   const onPlayerMakeMove = useCallback(
     (move: [string, string] | null) => {
       if (move) {
@@ -114,11 +187,11 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
         } else if (matching[0]) {
           const moveUci =
             matching[0].from + matching[0].to + (matching[0].promotion ?? '')
-          makePlayerMove(moveUci)
+          playMove(moveUci)
         }
       }
     },
-    [availableMoves, clearPremove, makePlayerMove, setPromotionFromTo],
+    [availableMoves, clearPremove, playMove, setPromotionFromTo],
   )
 
   const onPlayerSelectPromotion = useCallback(
@@ -128,9 +201,9 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
       }
       setPromotionFromTo(null)
       const moveUci = promotionFromTo[0] + promotionFromTo[1] + piece
-      makePlayerMove(moveUci)
+      playMove(moveUci)
     },
-    [promotionFromTo, setPromotionFromTo, makePlayerMove],
+    [promotionFromTo, setPromotionFromTo, playMove],
   )
 
   useUnload((e) => {
@@ -372,6 +445,9 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
                   premovesEnabled && !game.termination && !playerActive
                 }
                 premoveResetKey={premoveResetKey}
+                pendingMove={pendingMove}
+                onConfirmPendingMove={confirmPendingMove}
+                onCancelPendingMove={cancelPendingMove}
                 ended={ended}
               />
               {promotionFromTo ? (
@@ -416,6 +492,22 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
                     embedded
                   />
                 </div>
+                {/* A move waiting to be confirmed is settled on the board
+                  (GameBoard); this says how. */}
+                {pendingMove ? (
+                  <div
+                    className="border-b border-glass-border px-4 py-3 text-center"
+                    aria-live="polite"
+                  >
+                    <p className="text-sm font-semibold uppercase tracking-wider text-white">
+                      Play {pendingSan ?? 'this move'}?
+                    </p>
+                    <p className="mt-1 text-xs text-white/60">
+                      Click the piece or press Enter to play it. Click anywhere
+                      else on the board or press Esc to cancel.
+                    </p>
+                  </div>
+                ) : null}
                 <div className="red-scrollbar min-h-0 overflow-y-auto px-4 py-3">
                   {props.children}
                 </div>
@@ -497,6 +589,9 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
             premovesEnabled && !game.termination && !playerActive
           }
           premoveResetKey={premoveResetKey}
+          pendingMove={pendingMove}
+          onConfirmPendingMove={confirmPendingMove}
+          onCancelPendingMove={cancelPendingMove}
           ended={ended}
         />
         {promotionFromTo ? (
@@ -518,7 +613,36 @@ export const GameplayInterface: React.FC<React.PropsWithChildren<Props>> = (
                 : `You play black. ${maiaTitle} moves first.`
           }
         />
-        <div className="border-t border-glass-border">
+        {/* A move waiting to be confirmed takes the place of the game's bar
+            of actions (which stays mounted: it holds state). */}
+        {pendingMove ? (
+          <div className="flex h-12 items-stretch border-t border-glass-border">
+            <p className="sr-only" aria-live="polite">
+              Play {pendingSan ?? 'this move'}?
+            </p>
+            <button
+              onClick={cancelPendingMove}
+              className="flex flex-1 touch-manipulation items-center justify-center gap-1.5 text-sm font-medium text-white/75 active:bg-white/10"
+            >
+              <span className="material-symbols-outlined !text-[20px] !leading-none">
+                close
+              </span>
+              Cancel
+            </button>
+            <button
+              onClick={confirmPendingMove}
+              className="flex flex-[2] touch-manipulation items-center justify-center gap-1.5 bg-human-4 text-sm font-semibold text-white active:bg-human-4/80"
+            >
+              <span className="material-symbols-outlined !text-[20px] !leading-none">
+                check
+              </span>
+              Play {pendingSan ?? 'move'}
+            </button>
+          </div>
+        ) : null}
+        <div
+          className={`border-t border-glass-border ${pendingMove ? 'hidden' : ''}`}
+        >
           <CompactPlayContext.Provider value={compactResult}>
             {props.children}
           </CompactPlayContext.Provider>

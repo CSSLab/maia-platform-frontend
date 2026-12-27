@@ -17,7 +17,7 @@ import {
   Dispatch,
   SetStateAction,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 
 interface MoveClassification {
   blunder: boolean
@@ -51,6 +51,15 @@ interface Props {
   movableColor?: Color | 'both'
   premovesEnabled?: boolean
   premoveResetKey?: number
+  /**
+   * A move (UCI) the player made that waits to be confirmed: the board shows
+   * the position after it, with a check mark on the square the piece went
+   * to. Pressing that square confirms the move; pressing anywhere else on the
+   * board calls it off (and, on one of the player's pieces, starts another).
+   */
+  pendingMove?: string | null
+  onConfirmPendingMove?: () => void
+  onCancelPendingMove?: () => void
   /**
    * The position on show is where the game ended: the side that won, or
    * 'draw'. The king that lost gets a red glow behind it; after a draw both
@@ -118,6 +127,9 @@ export const GameBoard: React.FC<Props> = ({
   movableColor = 'both',
   premovesEnabled = false,
   premoveResetKey = 0,
+  pendingMove,
+  onConfirmPendingMove,
+  onCancelPendingMove,
   ended,
 }: Props) => {
   const { playMoveSound } = useSound()
@@ -191,6 +203,27 @@ export const GameBoard: React.FC<Props> = ({
         ])
       : []
 
+    if (pendingMove && fen) {
+      const chess = new Chess(fen)
+      const from = pendingMove.slice(0, 2)
+      const to = pendingMove.slice(2, 4)
+      const played = chess.move({
+        from,
+        to,
+        promotion: pendingMove[4] as 'q' | 'r' | 'b' | 'n' | undefined,
+      })
+      if (played) {
+        const turnColor = chess.turn() === 'w' ? 'white' : 'black'
+        return {
+          fen: chess.fen(),
+          lastMove: [from, to] as [Key, Key],
+          check: chess.inCheck() ? turnColor : false,
+          orientation: orientation as 'white' | 'black',
+          turnColor: turnColor as 'white' | 'black',
+        }
+      }
+    }
+
     return {
       fen,
       lastMove,
@@ -202,7 +235,7 @@ export const GameBoard: React.FC<Props> = ({
         | 'white'
         | 'black',
     }
-  }, [currentNode, game, orientation])
+  }, [currentNode, game, orientation, pendingMove])
 
   // The glows behind the kings of a finished game. They go inside the
   // board's own element, under its pieces (which it leaves alone: it only
@@ -236,6 +269,61 @@ export const GameBoard: React.FC<Props> = ({
     })
   }, [ended, currentNode.fen, orientation])
 
+  // A press on the board while a move waits to be confirmed. It is heard
+  // before the board hears it (capture). On the square the piece went to, it
+  // confirms the move and the board never hears it. Anywhere else it calls
+  // the move off at once (flushSync: the board is set back to the position
+  // before the move, with its pieces movable again) and is then left to
+  // reach the board, which treats it as it would any press: on one of the
+  // player's pieces it picks that piece up.
+  const pendingSince = useRef(0)
+  useEffect(() => {
+    pendingSince.current = pendingMove ? Date.now() : 0
+  }, [pendingMove])
+  useEffect(() => {
+    const wrapper = wrapperRef.current
+    if (!pendingMove || !wrapper) return
+    let settled = false
+    const onPress = (event: MouseEvent | TouchEvent) => {
+      if (settled) return
+      if ('button' in event && event.button !== 0) return
+      const point = 'touches' in event ? event.touches[0] : event
+      if (!point) return
+      const rect = wrapper.getBoundingClientRect()
+      const column = Math.floor(((point.clientX - rect.left) / rect.width) * 8)
+      const row = Math.floor(((point.clientY - rect.top) / rect.height) * 8)
+      if (column < 0 || column > 7 || row < 0 || row > 7) return
+      const file = orientation === 'white' ? column : 7 - column
+      const rank = orientation === 'white' ? 8 - row : row + 1
+      const square = String.fromCharCode(97 + file) + rank
+      if (square === pendingMove.slice(2, 4)) {
+        // Not the board's to handle, and (a touch) no mouse press to follow.
+        event.stopPropagation()
+        event.preventDefault()
+        // The second click of a double click that made the move doesn't
+        // also confirm it.
+        if (Date.now() - pendingSince.current < 350) return
+        settled = true
+        onConfirmPendingMove?.()
+      } else if (onCancelPendingMove) {
+        settled = true
+        flushSync(onCancelPendingMove)
+      }
+    }
+    wrapper.addEventListener('mousedown', onPress, true)
+    wrapper.addEventListener('touchstart', onPress, {
+      capture: true,
+      passive: false,
+    })
+    return () => {
+      wrapper.removeEventListener('mousedown', onPress, true)
+      wrapper.removeEventListener('touchstart', onPress, true)
+    }
+  }, [pendingMove, orientation, onConfirmPendingMove, onCancelPendingMove])
+  const pendingSquare = pendingMove
+    ? getBoardSquarePosition(pendingMove.slice(2, 4), orientation)
+    : null
+
   return (
     <div ref={wrapperRef} className="relative h-full w-full">
       {boardElement
@@ -260,7 +348,7 @@ export const GameBoard: React.FC<Props> = ({
         config={{
           movable: {
             free: false,
-            color: movableColor,
+            color: pendingMove ? undefined : movableColor,
             dests: availableMoves as any,
             events: {
               after,
@@ -294,6 +382,25 @@ export const GameBoard: React.FC<Props> = ({
           turnColor: boardConfig.turnColor,
         }}
       />
+      {pendingSquare ? (
+        // The check mark on the piece waiting to be confirmed. It is only a
+        // sign: the press is handled above, for the whole square.
+        <div
+          aria-hidden
+          className="pointer-events-none absolute z-[40] h-[12.5%] w-[12.5%] cursor-pointer"
+          style={{
+            left: `${pendingSquare.left * 12.5}%`,
+            top: `${pendingSquare.top * 12.5}%`,
+          }}
+        >
+          <div className="absolute inset-0 rounded-sm ring-2 ring-inset ring-human-4" />
+          <div className="absolute right-[4%] top-[4%] flex aspect-square w-[38%] min-w-4 items-center justify-center rounded-full bg-human-4 text-white shadow-md shadow-black/40">
+            <span className="material-symbols-outlined !text-[length:inherit] !leading-none [font-size:clamp(12px,1.6vw,22px)]">
+              check
+            </span>
+          </div>
+        </div>
+      ) : null}
       {destinationBadges.length > 0 ? (
         <div className="pointer-events-none absolute inset-0 z-[40]">
           {destinationBadges.map((badge, index) => {
