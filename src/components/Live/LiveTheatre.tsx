@@ -68,15 +68,23 @@ const MOVES_H = 132
  * line and the two players' rows, then Maia's moves and the win chances.
  */
 const AROUND = 28 + 2 * 36 + MOVES_H + 112 + 5 * 8
+/** The page's line: back to the round, and what round it is. */
+const HEAD_H = 28
+
+/** The site's header, until it is measured; and the room over the row and under it. */
+const HEADER = 70
+const EDGE = 8 + 8
 
 /** The sizes around the main board that a wide window is laid out by. */
 const FRAME: Frame = {
-  // The site's header, this page's own line, and a little under the row.
-  top: 70 + 48 + 8,
+  // The site's header (measured, once the page is up), and a little over
+  // the row and under it.
+  top: HEADER + EDGE,
   pad: 2 * 24,
   gap: 24,
   bars: 2 * BAR,
-  underAround: AROUND,
+  // With the page's line (where it is, the round) over the board's own.
+  underAround: AROUND + HEAD_H + 8,
   // The board's line, the players' rows, the chart (130 at least), the gaps.
   besideAround: 28 + 2 * 36 + 130 + 4 * 8,
   panelMin: 300,
@@ -100,13 +108,23 @@ const pick = (q: string | string[] | undefined) =>
 
 /** The window's size (the page's width without a scrollbar); null until we know. */
 const useViewport = () => {
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null)
+  const [size, setSize] = useState<{
+    w: number
+    h: number
+    /** Where the page begins, under the site's header. */
+    top: number
+  } | null>(null)
   useEffect(() => {
-    const read = () =>
+    const read = () => {
+      const page = document.querySelector('.theatre-root')
       setSize({
         w: document.documentElement.clientWidth,
         h: window.innerHeight,
+        top: page
+          ? Math.round(page.getBoundingClientRect().top + window.scrollY)
+          : HEADER,
       })
+    }
     read()
     window.addEventListener('resize', read)
     return () => window.removeEventListener('resize', read)
@@ -137,7 +155,9 @@ const Stage: React.FC<{
   sided: boolean
   /** The width of a panel for Maia's moves beside the board; 0 puts them under it. */
   panel: number
-}> = ({ eventId, board, fetched, sided, panel }) => {
+  /** The page's line, which a wide window has over this side of it. */
+  head: React.ReactNode
+}> = ({ eventId, board, fetched, sided, panel, head }) => {
   const game = useLiveGame(eventId, board.game_id)
   // The game before this one is still held for a moment after a switch.
   const mine = game.manifest?.game_id === board.game_id
@@ -325,9 +345,10 @@ const Stage: React.FC<{
     >
       {panel ? (
         <div
-          className="flex min-h-0 shrink-0 flex-col"
+          className="flex min-h-0 shrink-0 flex-col gap-2"
           style={{ width: panel, height: 'var(--avail-h)' }}
         >
+          {head}
           {moves ? (
             <MovePanel
               {...moves}
@@ -346,6 +367,7 @@ const Stage: React.FC<{
           ...(sided ? { height: 'var(--avail-h)' } : {}),
         }}
       >
+        {panel ? null : head}
         <div className="grid h-7 shrink-0 items-center gap-2" style={columns}>
           {label('Maia', 'Win %', MAIA)}
           <div className="flex min-w-0 items-center gap-3">
@@ -460,7 +482,9 @@ const Picker: React.FC<{
   onToggle: (id: string) => void
   onMain: (id: string) => void
   onClose: () => void
-}> = ({ boards, ids, onToggle, onMain, onClose }) => {
+  /** The most height the list of games takes. */
+  listMax: number | string
+}> = ({ boards, ids, onToggle, onMain, onClose, listMax }) => {
   const [query, setQuery] = useState('')
   const listed = boards.filter((b) => boardMatches(b, query))
   const full = ids.length >= MOST
@@ -502,7 +526,10 @@ const Picker: React.FC<{
       <p className="px-1 py-1.5 text-xs text-secondary">
         Tick the games to follow. One of them is the main board.
       </p>
-      <div className="flex max-h-[60vh] flex-col overflow-y-auto">
+      <div
+        className="flex flex-col overflow-y-auto"
+        style={{ maxHeight: listMax }}
+      >
         {listed.map((b) => {
           const on = ids.includes(b.game_id)
           const isMain = ids[0] === b.game_id
@@ -618,14 +645,20 @@ const useStream = (eventId: string) => {
 }
 
 /**
- * A stream: that site's player, and under it the broadcasts the event
- * offers to switch between, and a place to paste the link of any other.
+ * The stream and its row of controls: that site's player (when a stream is
+ * on), and under it the broadcasts the event offers to switch between, a
+ * place to paste the link of any other, and "No stream". The row's far end
+ * is the caller's (the boards to choose, which are under it).
  */
-const StreamSlot: React.FC<{
+const Streams: React.FC<{
   link: string
+  on: boolean
   sources: StreamSource[]
+  /** Show this stream. */
   onLink: (link: string) => void
-}> = ({ link, sources, onLink }) => {
+  onOff: () => void
+  extra?: React.ReactNode
+}> = ({ link, on, sources, onLink, onOff, extra }) => {
   // The page's host (Twitch asks for it), and whether a player can be framed:
   // the site is cross-origin isolated for the engines' threads, where only
   // Chrome's browsers can frame a page that has not opted in.
@@ -649,7 +682,7 @@ const StreamSlot: React.FC<{
   if (!page) return null
   const embed = streamEmbed(link, page.host)
   const drafted = streamEmbed(draft, page.host)
-  const own = !sources.some((source) => source.link === link)
+  const own = !!embed && !sources.some((source) => source.link === link)
 
   const form = (
     <form
@@ -686,7 +719,7 @@ const StreamSlot: React.FC<{
       >
         Show
       </button>
-      {embed ? (
+      {embed || !on ? (
         <button
           type="button"
           onClick={() => setEditing(false)}
@@ -698,7 +731,7 @@ const StreamSlot: React.FC<{
     </form>
   )
   const chip = (on: boolean) =>
-    `h-7 shrink-0 rounded-md border px-2.5 text-sm transition-colors ${
+    `h-7 shrink-0 rounded-md border px-2 text-sm transition-colors ${
       on
         ? 'border-white/25 bg-white/15 text-primary'
         : 'border-white/10 text-secondary hover:border-white/30 hover:text-primary'
@@ -706,38 +739,40 @@ const StreamSlot: React.FC<{
 
   return (
     <div>
-      <div className="aspect-video w-full overflow-hidden rounded-lg bg-black">
-        {!embed ? (
-          <p className="flex h-full items-center justify-center px-4 text-center text-sm text-secondary">
-            Paste the link of a stream below to watch it here.
-          </p>
-        ) : page.frames ? (
-          <iframe
-            key={embed.src}
-            src={embed.src}
-            title={`${embed.site} stream`}
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-            className="h-full w-full border-0"
-            {...UNCREDENTIALED}
-          />
-        ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center text-sm text-secondary">
-            <p>This browser can not play the stream inside the page.</p>
-            <a
-              href={embed.watch}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-md bg-white/15 px-3 py-1 text-primary transition-colors hover:bg-white/25"
-            >
-              Open it on {embed.site}
-            </a>
-          </div>
-        )}
-      </div>
-      <div className="mt-1.5 flex min-h-7 flex-wrap items-center gap-1.5">
-        {editing || !embed ? (
+      {on ? (
+        <div className="mb-1.5 aspect-video w-full overflow-hidden rounded-lg bg-black">
+          {!embed ? (
+            <p className="flex h-full items-center justify-center px-4 text-center text-sm text-secondary">
+              Paste the link of a stream below to watch it here.
+            </p>
+          ) : page.frames ? (
+            <iframe
+              key={embed.src}
+              src={embed.src}
+              title={`${embed.site} stream`}
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+              className="h-full w-full border-0"
+              {...UNCREDENTIALED}
+            />
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center text-sm text-secondary">
+              <p>This browser can not play the stream inside the page.</p>
+              <a
+                href={embed.watch}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-md bg-white/15 px-3 py-1 text-primary transition-colors hover:bg-white/25"
+              >
+                Open it on {embed.site}
+              </a>
+            </div>
+          )}
+        </div>
+      ) : null}
+      <div className="flex min-h-7 flex-wrap items-center gap-1.5">
+        {editing || (on && !embed) ? (
           form
         ) : (
           <>
@@ -745,26 +780,35 @@ const StreamSlot: React.FC<{
               <button
                 key={source.link}
                 type="button"
-                aria-pressed={source.link === link}
+                aria-pressed={on && source.link === link}
                 onClick={() => onLink(source.link)}
-                className={chip(source.link === link)}
+                className={chip(on && source.link === link)}
               >
                 {source.name}
               </button>
             ))}
             <button
               type="button"
-              aria-pressed={own}
+              aria-pressed={on && own}
               onClick={() => {
                 setDraft(own ? link : '')
                 setEditing(true)
               }}
-              className={chip(own)}
+              className={chip(on && own)}
             >
-              {sources.length > 0 ? 'Other link' : 'Change the stream'}
+              {sources.length > 0 ? 'Other link' : 'Add a stream'}
+            </button>
+            <button
+              type="button"
+              aria-pressed={!on}
+              onClick={onOff}
+              className={chip(!on)}
+            >
+              No stream
             </button>
           </>
         )}
+        {extra ? <div className="ml-auto">{extra}</div> : null}
       </div>
     </div>
   )
@@ -883,7 +927,10 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
   // beside it. Null in a narrow one (a single column) and until we know.
   const layout =
     viewport && viewport.w >= SIDED_FROM
-      ? theatreLayout(viewport.w, viewport.h, small.length, stream.on, FRAME)
+      ? theatreLayout(viewport.w, viewport.h, small.length, stream.on, {
+          ...FRAME,
+          top: viewport.top + EDGE,
+        })
       : null
   const sided = viewport ? layout !== null : null
   const alone = 'Only this board is on screen. Add others with Choose boards.'
@@ -891,11 +938,91 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
   const lobby = `/live/${eventId}${
     section && roundRef ? `?section=${section.id}&round=${roundRef.id}` : ''
   }`
-  const streamSlot = (
-    <StreamSlot
+  const title =
+    [
+      section?.name,
+      roundRef
+        ? roundRef.number != null
+          ? `Round ${roundRef.number}`
+          : roundRef.name
+        : undefined,
+    ]
+      .filter(Boolean)
+      .join(', ') || 'All boards'
+  /** The page's line: back to the round's boards, by the round's name. */
+  const head = (
+    <div
+      className="flex min-w-0 shrink-0 items-center gap-3"
+      style={{ height: HEAD_H }}
+    >
+      <Link
+        href={lobby}
+        title="All boards"
+        className="flex min-w-0 items-center gap-1 text-primary transition-colors hover:text-white"
+      >
+        <span className="material-symbols-outlined shrink-0 !text-base text-secondary">
+          arrow_back
+        </span>
+        <h1 className="truncate text-base font-semibold">{title}</h1>
+      </Link>
+      {round ? (
+        <p className="flex shrink-0 items-center gap-2 text-sm text-secondary">
+          {round.status === 'live' ? <LiveDot /> : null}
+          {round.status === 'live'
+            ? `${playing} playing`
+            : round.status === 'done'
+              ? 'Finished'
+              : 'Not started'}
+        </p>
+      ) : null}
+    </div>
+  )
+  // The boards to choose: beside the stream's links in a wide window (the
+  // small boards are under that row), over the small boards in a narrow one.
+  // Its list opens over the stream, leaving the boards it changes in view.
+  const videoH = layout ? (layout.wall.videoW * 9) / 16 : 0
+  const up = stream.on && videoH > 0
+  const choose = (
+    <div className="relative">
+      {picking ? (
+        <div
+          className={`absolute z-30 w-[min(30rem,calc(100vw-1rem))] ${
+            layout ? 'right-0' : 'left-0'
+          } ${up ? 'bottom-full mb-1' : 'top-full mt-1'}`}
+        >
+          <Picker
+            boards={all}
+            ids={ids}
+            onToggle={(id) => show(toggleScreen(ids, id, MOST))}
+            onMain={(id) => show(makeMain(ids, id, MOST))}
+            onClose={() => setPicking(false)}
+            listMax={up ? Math.max(160, videoH - 96) : '60vh'}
+          />
+        </div>
+      ) : null}
+      <button
+        type="button"
+        aria-pressed={picking}
+        onClick={() => setPicking((was) => !was)}
+        className={`flex h-7 items-center gap-1.5 rounded-md border px-2 text-sm transition-colors ${
+          picking
+            ? 'border-white/25 bg-white/15 text-primary'
+            : 'border-white/10 text-secondary hover:border-white/30 hover:text-primary'
+        }`}
+      >
+        <span className="material-symbols-outlined !text-base">grid_view</span>
+        Choose boards
+      </button>
+    </div>
+  )
+  const streams = (extra?: React.ReactNode) => (
+    <Streams
       link={stream.link}
+      on={stream.on}
       sources={EVENT_STREAMS[eventId] ?? NO_SOURCES}
       onLink={(link) => saveStream({ link, on: true })}
+      onOff={() => saveStream({ ...stream, on: false })}
+      extra={extra}
     />
   )
   /** A small board: a click puts it on the main board; its corner takes it off. */
@@ -930,13 +1057,9 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
       </button>
     </>
   )
-  const toggle = `flex items-center gap-1.5 rounded-md border border-white/10 px-3 py-1 text-sm transition-colors`
-  const pressed = (on: boolean) =>
-    on ? 'bg-white/15 text-primary' : 'text-secondary hover:text-primary'
-
   return (
     <main
-      className="theatre-root mx-auto w-full px-2 pb-10 lg:px-6 lg:pb-2"
+      className="theatre-root mx-auto w-full px-2 pb-10 pt-2 lg:px-6 lg:pb-2"
       style={
         layout
           ? ({
@@ -947,76 +1070,10 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
       }
     >
       <style>{SIZE_CSS}</style>
-      <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 py-2">
-        <Link
-          href={lobby}
-          className="flex items-center gap-1 text-sm text-secondary transition-colors hover:text-primary"
-        >
-          <span className="material-symbols-outlined !text-base">
-            arrow_back
-          </span>
-          All boards
-        </Link>
-        <h1 className="text-base font-semibold text-primary">
-          {[
-            section?.name,
-            roundRef
-              ? roundRef.number != null
-                ? `Round ${roundRef.number}`
-                : roundRef.name
-              : undefined,
-          ]
-            .filter(Boolean)
-            .join(', ') || ' '}
-        </h1>
-        {round ? (
-          <p className="flex items-center gap-2 text-sm text-secondary">
-            {round.status === 'live' ? <LiveDot /> : null}
-            {round.status === 'live'
-              ? `${playing} playing`
-              : round.status === 'done'
-                ? 'Finished'
-                : 'Not started'}
-          </p>
-        ) : null}
-        {main ? (
-          <div className="relative ml-auto flex items-center gap-2">
-            {picking ? (
-              <div className="absolute right-0 top-full z-30 mt-1 w-[min(30rem,calc(100vw-1rem))]">
-                <Picker
-                  boards={all}
-                  ids={ids}
-                  onToggle={(id) => show(toggleScreen(ids, id, MOST))}
-                  onMain={(id) => show(makeMain(ids, id, MOST))}
-                  onClose={() => setPicking(false)}
-                />
-              </div>
-            ) : null}
-            <button
-              type="button"
-              aria-pressed={picking}
-              onClick={() => setPicking((was) => !was)}
-              className={`${toggle} ${pressed(picking)}`}
-            >
-              <span className="material-symbols-outlined !text-base">
-                grid_view
-              </span>
-              Choose boards
-            </button>
-            <button
-              type="button"
-              aria-pressed={stream.on}
-              onClick={() => saveStream({ ...stream, on: !stream.on })}
-              className={`${toggle} ${pressed(stream.on)}`}
-            >
-              <span className="material-symbols-outlined !text-base">
-                live_tv
-              </span>
-              Stream
-            </button>
-          </div>
-        ) : null}
-      </div>
+      {/* In one column, or with no board yet, the page's line is its own. */}
+      {!layout || !main ? (
+        <div className="mx-auto w-full max-w-[560px] pb-2">{head}</div>
+      ) : null}
 
       {!main ? (
         <p className="mt-10 text-center text-secondary">
@@ -1040,8 +1097,8 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
           style={layout ? { gap: FRAME.gap } : undefined}
         >
           {/* On a narrow screen the stream is the first thing on the page. */}
-          {stream.on && sided === false ? (
-            <div className="w-full max-w-[560px]">{streamSlot}</div>
+          {sided === false ? (
+            <div className="w-full max-w-[560px]">{streams()}</div>
           ) : null}
           <Stage
             key={main.game_id}
@@ -1050,17 +1107,16 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
             fetched={fetched}
             sided={sided === true}
             panel={layout?.panel ?? 0}
+            head={layout ? head : null}
           />
           {layout ? (
-            // The wall: the stream and, under it and as wide, the small
-            // boards.
+            // The wall: the stream, the row of controls and, under them
+            // and as wide, the small boards.
             <div
               className="flex shrink-0 flex-col items-center gap-3"
               style={{ width: layout.wall.width, height: layout.height }}
             >
-              {stream.on && layout.wall.videoW > 0 ? (
-                <div style={{ width: layout.wall.videoW }}>{streamSlot}</div>
-              ) : null}
+              <div className="w-full">{streams(choose)}</div>
               {small.length > 0 ? (
                 <div
                   className="grid justify-center"
@@ -1077,20 +1133,25 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
                   ))}
                 </div>
               ) : stream.on ? null : (
-                <p className="w-60 px-1 text-sm text-secondary">{alone}</p>
+                <p className="w-full px-1 text-sm text-secondary">{alone}</p>
               )}
             </div>
-          ) : small.length > 0 ? (
-            <div className="grid w-full max-w-[560px] grid-cols-2 gap-x-1 gap-y-2 sm:grid-cols-3">
-              {small.map((b, i) => (
-                <div key={b.game_id} className="group relative min-w-0">
-                  {card(b, i)}
+          ) : sided === false ? (
+            <>
+              <div className="flex w-full max-w-[560px]">{choose}</div>
+              {small.length > 0 ? (
+                <div className="grid w-full max-w-[560px] grid-cols-2 gap-x-1 gap-y-2 sm:grid-cols-3">
+                  {small.map((b, i) => (
+                    <div key={b.game_id} className="group relative min-w-0">
+                      {card(b, i)}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          ) : (
-            <p className="px-1 text-sm text-secondary">{alone}</p>
-          )}
+              ) : (
+                <p className="px-1 text-sm text-secondary">{alone}</p>
+              )}
+            </>
+          ) : null}
         </div>
       )}
     </main>

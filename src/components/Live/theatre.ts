@@ -218,8 +218,13 @@ export const fitCards = (
 export const CARD = { padW: 16, padH: 90, gap: 4, most: 300 }
 /** A small board is no larger than this under a stream, which it shares the wall with. */
 const MOST_UNDER_STREAM = 240
-/** Under the stream: the row that switches it, and the gap to the boards. */
-const UNDER_STREAM = 34 + 12
+/**
+ * The wall's row of controls (the streams to switch between, the boards to
+ * choose), over the small boards: its height and the gap under it. It is
+ * one line where the wall is at least `ROW_FITS` wide, two below that.
+ */
+const ROW_FITS = 580
+const rowUnder = (w: number) => (w >= ROW_FITS ? 34 : 68) + 12
 
 /** The wall: its width, the stream's (0 without one), and the small boards' grid. */
 export interface Wall {
@@ -234,7 +239,8 @@ const cardsWidth = (cols: number, side: number) =>
 
 /**
  * The wall for `n` small boards in at most `maxW` by `h`. With a stream it
- * is one block, the stream as wide as the wall and the boards under it: of
+ * is one block, the stream as wide as the wall, the row of controls, and
+ * the boards under it: of
  * the widths that fit, the one that leaves the boards and the stream the
  * largest together (a wider wall is a larger stream over smaller boards).
  * Without one, the boards as large as the box allows.
@@ -247,19 +253,25 @@ export const wallFor = (
 ): Wall => {
   const { gap, padW, padH, most } = CARD
   if (!stream) {
-    if (n === 0) return { width: 0, videoW: 0, cols: 1, side: 0 }
-    const fit = fitCards(n, maxW, h, gap, padW, padH, most)
-    return { width: cardsWidth(fit.cols, fit.side), videoW: 0, ...fit }
+    // Wide enough for the row of controls, where there is the room.
+    const least = Math.max(0, Math.min(maxW, ROW_FITS))
+    if (n === 0) return { width: least, videoW: 0, cols: 1, side: 0 }
+    const fit = fitCards(n, maxW, h - rowUnder(maxW), gap, padW, padH, most)
+    return {
+      width: Math.max(least, cardsWidth(fit.cols, fit.side)),
+      videoW: 0,
+      ...fit,
+    }
   }
   if (n === 0) {
     const videoW = Math.floor(
-      Math.max(0, Math.min(maxW, ((h - UNDER_STREAM) * 16) / 9)),
+      Math.max(0, Math.min(maxW, ((h - rowUnder(maxW)) * 16) / 9)),
     )
     return { width: videoW, videoW, cols: 1, side: 0 }
   }
   let best: (Wall & { score: number }) | null = null
   for (let w = Math.min(320, maxW); w <= maxW; w += 2) {
-    const boxH = h - (w * 9) / 16 - UNDER_STREAM
+    const boxH = h - (w * 9) / 16 - rowUnder(w)
     const fit = fitCards(n, w, boxH, gap, padW, padH, MOST_UNDER_STREAM)
     if (fit.side < 56) continue
     const score = fit.side * Math.sqrt(w)
