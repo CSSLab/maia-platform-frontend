@@ -740,7 +740,7 @@ export const trackDownloadPromptLeft = (
  * download_model_initiated with trigger "settings".)
  */
 export const trackSettingChanged = (
-  setting: 'sound' | 'board_theme' | 'maia_model',
+  setting: 'sound' | 'board_theme' | 'maia_model' | 'move_confirmation',
   value: string | boolean,
 ) => {
   safeTrack('setting_changed', { setting, value })

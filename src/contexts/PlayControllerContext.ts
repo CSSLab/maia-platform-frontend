@@ -29,6 +29,7 @@ export interface IPlayControllerContext extends BaseTreeControllerContext {
   addMoveWithTime: ReturnType<typeof usePlayController>['addMoveWithTime']
   premovesEnabled: ReturnType<typeof usePlayController>['premovesEnabled']
   queuedPremove: ReturnType<typeof usePlayController>['queuedPremove']
+  heldPremove: ReturnType<typeof usePlayController>['heldPremove']
   setPremove: ReturnType<typeof usePlayController>['setPremove']
   clearPremove: ReturnType<typeof usePlayController>['clearPremove']
   premoveResetKey: ReturnType<typeof usePlayController>['premoveResetKey']
@@ -80,6 +81,7 @@ export const PlayControllerContext =
     addMoveWithTime: fn,
     premovesEnabled: false,
     queuedPremove: null,
+    heldPremove: null,
     setPremove: fn,
     clearPremove: fn,
     premoveResetKey: 0,
