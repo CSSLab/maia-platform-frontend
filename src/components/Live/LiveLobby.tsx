@@ -30,7 +30,7 @@ import {
 const TOP_CARDS = 30
 
 /** The boards the theatre opens with (its own default when the list is the round's in order). */
-const THEATRE_BOARDS = 5
+const THEATRE_BOARDS = 4
 
 /** Which games are shown. */
 type Show = 'all' | 'live' | 'done'

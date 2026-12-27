@@ -1,4 +1,5 @@
 import {
+  CARD,
   EVENT_STREAMS,
   fitCards,
   makeMain,
@@ -6,7 +7,8 @@ import {
   screenIds,
   streamEmbed,
   toggleScreen,
-  wallLayout,
+  theatreLayout,
+  wallFor,
 } from './theatre'
 
 describe('a pasted stream link', () => {
@@ -142,22 +144,97 @@ describe('the wall of small boards', () => {
     expect(fitCards(1, 2000, 2000, 4, 16, 90, 300).side).toBe(300)
   })
 
-  it('gives the stream the width unless the boards under it would be squeezed', () => {
-    // No small boards: the stream is as wide as the box.
-    expect(wallLayout(800, 700, 0, true).videoW).toBe(800)
-    // With boards: two fifths of the height stay theirs.
-    const { videoW, side } = wallLayout(900, 780, 4, true)
-    expect(videoW).toBeLessThan(900)
-    expect(side).toBeGreaterThan(180)
-    // No stream: the boards have the whole box.
-    expect(wallLayout(900, 780, 4, false)).toEqual({
-      videoW: 0,
-      cols: 2,
-      side: 298,
-    })
+  it('makes the stream and the boards under it one block of one width', () => {
+    const wall = wallFor(1200, 774, 4, true)
+    expect(wall.videoW).toBe(wall.width)
+    // Four in a row, about as wide as the stream.
+    expect(wall.cols).toBe(4)
+    const row = 4 * (wall.side + CARD.padW) + 3 * CARD.gap
+    expect(wall.width - row).toBeGreaterThanOrEqual(0)
+    expect(wall.width - row).toBeLessThan(12)
+    // And the block fits the height.
+    const tall = (wall.width * 9) / 16 + 46 + wall.side + CARD.padH
+    expect(tall).toBeLessThanOrEqual(774)
+    expect(tall).toBeGreaterThan(774 - 12)
   })
 
-  it('is nothing until the box has been measured', () => {
-    expect(wallLayout(0, 0, 4, true)).toEqual({ videoW: 0, cols: 1, side: 0 })
+  it('keeps the stream large over one or two boards', () => {
+    expect(wallFor(1200, 774, 1, true).width).toBeGreaterThan(680)
+    expect(wallFor(1200, 774, 2, true).side).toBe(240)
+  })
+
+  it('is no wider than it is allowed', () => {
+    const wall = wallFor(600, 774, 4, true)
+    expect(wall.width).toBeLessThanOrEqual(600)
+    expect(wall.side).toBeGreaterThan(56)
+  })
+
+  it('is the boards alone without a stream, and the stream alone without boards', () => {
+    expect(wallFor(910, 774, 4, false)).toEqual({
+      width: 2 * (295 + CARD.padW) + CARD.gap,
+      videoW: 0,
+      cols: 2,
+      side: 295,
+    })
+    const alone = wallFor(2000, 774, 0, true)
+    expect(alone.videoW).toBe(Math.floor(((774 - 46) * 16) / 9))
+    expect(wallFor(900, 774, 0, false).width).toBe(0)
+  })
+})
+
+describe('the theatre in a wide window', () => {
+  const frame = {
+    top: 126,
+    pad: 48,
+    gap: 24,
+    bars: 68,
+    underAround: 384,
+    besideAround: 262,
+    panelMin: 300,
+    panelMax: 380,
+    panelGap: 12,
+  }
+  const across = (l: ReturnType<typeof theatreLayout>) =>
+    (l.panel ? l.panel + frame.panelGap : 0) +
+    l.board +
+    frame.bars +
+    frame.gap +
+    l.wall.width +
+    frame.pad
+
+  it('keeps the moves under the board where there is no room beside it', () => {
+    const l = theatreLayout(1440, 900, 4, true, frame)
+    expect(l.moves).toBe('under')
+    expect(l.board).toBe(900 - 126 - 384)
+    expect(across(l)).toBeLessThanOrEqual(1440)
+  })
+
+  it('puts the moves beside a larger board in a wider window', () => {
+    const l = theatreLayout(1920, 1000, 4, true, frame)
+    expect(l.moves).toBe('beside')
+    // Larger than it would be with the moves under it, within the height.
+    expect(l.board).toBeGreaterThan(1000 - 126 - 384)
+    expect(l.board).toBeLessThanOrEqual(1000 - 126 - 262)
+    expect(l.panel).toBeGreaterThanOrEqual(300)
+    expect(l.panel).toBeLessThanOrEqual(380)
+    expect(across(l)).toBeLessThanOrEqual(1920)
+  })
+
+  it('never lays out wider than the window', () => {
+    for (const [w, h] of [
+      [1024, 768],
+      [1150, 800],
+      [1280, 720],
+      [1366, 768],
+      [1536, 864],
+      [1728, 990],
+      [2560, 1300],
+    ])
+      for (const n of [0, 1, 3, 4, 6, 12])
+        for (const stream of [true, false]) {
+          const l = theatreLayout(w, h, n, stream, frame)
+          expect(across(l)).toBeLessThanOrEqual(w)
+          expect(l.board).toBeGreaterThanOrEqual(280)
+        }
   })
 })
