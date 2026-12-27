@@ -170,15 +170,18 @@ describe('the wall of small boards', () => {
   })
 
   it('is the boards alone without a stream, and the stream alone without boards', () => {
+    // Under the row of controls, two rows of two.
     expect(wallFor(910, 774, 4, false)).toEqual({
-      width: 2 * (295 + CARD.padW) + CARD.gap,
+      width: 2 * (272 + CARD.padW) + CARD.gap,
       videoW: 0,
       cols: 2,
-      side: 295,
+      side: 272,
     })
     const alone = wallFor(2000, 774, 0, true)
     expect(alone.videoW).toBe(Math.floor(((774 - 46) * 16) / 9))
-    expect(wallFor(900, 774, 0, false).width).toBe(0)
+    // With neither, still the row of controls' width.
+    expect(wallFor(900, 774, 0, false).width).toBe(580)
+    expect(wallFor(400, 774, 0, false).width).toBe(400)
   })
 })
 
