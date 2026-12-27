@@ -170,9 +170,11 @@ describe('the wall of small boards', () => {
   })
 
   it('is the boards alone without a stream, and the stream alone without boards', () => {
-    // Under the row of controls, two rows of two.
+    // Under the row of controls, two rows of two, in a wall as wide as
+    // that row.
+    expect(2 * (272 + CARD.padW) + CARD.gap).toBeLessThan(660)
     expect(wallFor(910, 774, 4, false)).toEqual({
-      width: 2 * (272 + CARD.padW) + CARD.gap,
+      width: 660,
       videoW: 0,
       cols: 2,
       side: 272,
@@ -180,7 +182,7 @@ describe('the wall of small boards', () => {
     const alone = wallFor(2000, 774, 0, true)
     expect(alone.videoW).toBe(Math.floor(((774 - 46) * 16) / 9))
     // With neither, still the row of controls' width.
-    expect(wallFor(900, 774, 0, false).width).toBe(580)
+    expect(wallFor(900, 774, 0, false).width).toBe(660)
     expect(wallFor(400, 774, 0, false).width).toBe(400)
   })
 })
@@ -196,6 +198,7 @@ describe('the theatre in a wide window', () => {
     panelMin: 300,
     panelMax: 380,
     panelGap: 12,
+    wallDrop: 0,
   }
   const across = (l: ReturnType<typeof theatreLayout>) =>
     (l.panel ? l.panel + frame.panelGap : 0) +
@@ -221,6 +224,23 @@ describe('the theatre in a wide window', () => {
     expect(l.panel).toBeGreaterThanOrEqual(300)
     expect(l.panel).toBeLessThanOrEqual(380)
     expect(across(l)).toBeLessThanOrEqual(1920)
+  })
+
+  it('begins the wall lower, and fits taller cards, within the same row', () => {
+    const plain = theatreLayout(1440, 900, 3, true, frame)
+    const lower = theatreLayout(1440, 900, 3, true, {
+      ...frame,
+      wallDrop: 36,
+      cardH: CARD.padH + CARD.barsH,
+    })
+    expect(lower.height).toBe(plain.height)
+    expect(lower.wallHeight).toBe(plain.height - 36)
+    const { videoW, cols, side } = lower.wall
+    const rows = Math.ceil(3 / cols)
+    // The stream, the row of controls (one line or two), the boards.
+    const used = (videoW * 9) / 16 + 80 + rows * (side + CARD.padH + CARD.barsH)
+    expect(used).toBeLessThanOrEqual(lower.wallHeight)
+    expect(side).toBeLessThanOrEqual(plain.wall.side)
   })
 
   it('never lays out wider than the window', () => {

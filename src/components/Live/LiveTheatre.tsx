@@ -90,6 +90,8 @@ const FRAME: Frame = {
   panelMin: 300,
   panelMax: 380,
   panelGap: 12,
+  // The wall begins level with the board's own lines, not over them.
+  wallDrop: HEAD_H + 8,
 }
 
 // --board: the main board's side. In one column, the window's width; in a
@@ -731,7 +733,7 @@ const Streams: React.FC<{
     </form>
   )
   const chip = (on: boolean) =>
-    `h-7 shrink-0 rounded-md border px-2 text-sm transition-colors ${
+    `h-7 shrink-0 rounded-md border px-1.5 text-[13px] transition-colors ${
       on
         ? 'border-white/25 bg-white/15 text-primary'
         : 'border-white/10 text-secondary hover:border-white/30 hover:text-primary'
@@ -923,6 +925,8 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
 
   const main = byId.get(ids[0] ?? '')
   const small = ids.slice(1).flatMap((id) => byId.get(id) ?? [])
+  // Maia's bar and Stockfish's under the small boards, while any is played.
+  const bars = small.some((b) => b.status === 'live')
   // A wide window is laid out from its size: the wall, then the main board
   // beside it. Null in a narrow one (a single column) and until we know.
   const layout =
@@ -930,6 +934,7 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
       ? theatreLayout(viewport.w, viewport.h, small.length, stream.on, {
           ...FRAME,
           top: viewport.top + EDGE,
+          cardH: CARD.padH + (bars ? CARD.barsH : 0),
         })
       : null
   const sided = viewport ? layout !== null : null
@@ -1004,7 +1009,7 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
         type="button"
         aria-pressed={picking}
         onClick={() => setPicking((was) => !was)}
-        className={`flex h-7 items-center gap-1.5 rounded-md border px-2 text-sm transition-colors ${
+        className={`flex h-7 items-center gap-1 rounded-md border px-1.5 text-[13px] transition-colors ${
           picking
             ? 'border-white/25 bg-white/15 text-primary'
             : 'border-white/10 text-secondary hover:border-white/30 hover:text-primary'
@@ -1031,6 +1036,7 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
       <BoardCard
         board={b}
         fetched={fetched}
+        bars={bars}
         onPick={() => {
           show(promote(ids, b.game_id))
           // On a phone the main board is above the small ones.
@@ -1114,7 +1120,11 @@ export const LiveTheatre: React.FC<{ eventId: string }> = ({ eventId }) => {
             // and as wide, the small boards.
             <div
               className="flex shrink-0 flex-col items-center gap-3"
-              style={{ width: layout.wall.width, height: layout.height }}
+              style={{
+                width: layout.wall.width,
+                height: layout.wallHeight,
+                marginTop: FRAME.wallDrop,
+              }}
             >
               <div className="w-full">{streams(choose)}</div>
               {small.length > 0 ? (
