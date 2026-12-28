@@ -121,13 +121,16 @@ export interface StreamSource {
 export const EVENT_STREAMS: Record<string, StreamSource[]> = {
   'wrb-2026': [
     {
-      // FIDE's commentary show for the day (27 December). Its channel also
+      // FIDE's commentary show for the day (28 December). Its channel also
       // streams a camera on each top board and lists those first, so the
       // channel's newest live stream is a board camera: this is the show
       // itself, a new video each day.
       name: 'FIDE',
-      link: 'https://www.youtube.com/watch?v=Ns6UZ07gCu8',
-      was: ['https://www.youtube.com/channel/UC9B47GnzCRFHTT1BIBWvStQ'],
+      link: 'https://www.youtube.com/watch?v=nags05nEWSs',
+      was: [
+        'https://www.youtube.com/channel/UC9B47GnzCRFHTT1BIBWvStQ',
+        'https://www.youtube.com/watch?v=Ns6UZ07gCu8',
+      ],
     },
     {
       // Chess.com's channel for the events it covers.
