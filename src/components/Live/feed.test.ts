@@ -95,9 +95,29 @@ describe('the live feed, as the pages read it', () => {
       ],
     }
     expect(currentSection(event)?.id).toBe('blitz')
+    // With every round played: the last section.
     event.sections[2].rounds[0].status = 'done'
-    expect(currentSection(event)?.id).toBe('women')
+    expect(currentSection(event)?.id).toBe('blitz')
     expect(currentSection(null)).toBeUndefined()
+
+    // Between days: the section that is over gives way to the one to come,
+    // and a round being played anywhere comes before both.
+    const days: LiveEvent = {
+      event: 'e',
+      name: 'E',
+      sections: [
+        { ...section([round('1', 'done')]), id: 'rapid' },
+        { ...section([round('1', 'done')]), id: 'rapid-women' },
+        { ...section([round('1', 'upcoming')]), id: 'blitz' },
+        { ...section([round('1', 'upcoming')]), id: 'blitz-women' },
+      ],
+    }
+    expect(currentSection(days)?.id).toBe('blitz')
+    days.sections[2].rounds[0].status = 'done'
+    expect(currentSection(days)?.id).toBe('blitz-women')
+    days.sections[2].rounds[0].status = 'upcoming'
+    days.sections[3].rounds[0].status = 'live'
+    expect(currentSection(days)?.id).toBe('blitz-women')
   })
 
   it('sorts the boards as paired, or by how much is going on', () => {

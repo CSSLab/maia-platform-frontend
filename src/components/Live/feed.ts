@@ -381,11 +381,20 @@ export const currentRound = (section: LiveSection | undefined) => {
   return rounds[done] ?? rounds[0]
 }
 
-/** The section to open: the first with a round being played, else with any round. */
-export const currentSection = (event: LiveEvent | null) =>
-  event?.sections.find((s) => s.rounds.some((r) => r.status === 'live')) ??
-  event?.sections.find((s) => s.rounds.length > 0) ??
-  event?.sections[0]
+/**
+ * The section to open: the first with a round being played; else the first
+ * that still has a round to play (once the rapid is over, the blitz); else,
+ * with every round played, the last one.
+ */
+export const currentSection = (event: LiveEvent | null) => {
+  const begun = (event?.sections ?? []).filter((s) => s.rounds.length > 0)
+  return (
+    begun.find((s) => s.rounds.some((r) => r.status === 'live')) ??
+    begun.find((s) => s.rounds.some((r) => r.status !== 'done')) ??
+    begun[begun.length - 1] ??
+    event?.sections[0]
+  )
+}
 
 export type BoardSort = 'board' | 'heat' | 'rating' | 'upset'
 
