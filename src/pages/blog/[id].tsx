@@ -77,7 +77,7 @@ const MarkdownArticle = ({ id, content }: { id: string; content: string }) => {
       ref={ref}
       className="prose prose-invert w-full max-w-none leading-relaxed md:prose-lg prose-headings:mb-2 prose-a:text-human-2 hover:prose-a:underline prose-ul:list-inside prose-ul:list-disc prose-img:mb-2 prose-hr:my-8 prose-hr:opacity-20 lg:max-w-[80ch]"
     >
-      <Markdown>{content}</Markdown>
+      <div className={['world-rapid-2026-day-1', 'world-rapid-2026-day-2', 'world-rapid-2026-final-day'].includes(id) ? '[&_img]:mx-auto [&_img]:w-full [&_img]:max-w-[20rem]' : ''}><Markdown>{content}</Markdown></div>
     </div>
   )
 }
